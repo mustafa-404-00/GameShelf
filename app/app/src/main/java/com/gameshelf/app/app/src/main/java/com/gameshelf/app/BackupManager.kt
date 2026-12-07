@@ -1,6 +1,8 @@
+
 package com.gameshelf.app
 
 import android.content.Context
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 
@@ -8,131 +10,113 @@ object BackupManager {
 
     private const val BACKUP_FILE_NAME = "gameshelf_backup.json"
 
-    /**
-     * إنشاء نسخة احتياطية من بيانات الألعاب.
-     */
-    fun createBackup(context: Context): File? {
+    private const val MAX_BACKUP_SIZE = 10 * 1024 * 1024 // 10 MB
 
+    fun createBackup(context: Context): File? {
         return try {
             val storage = GameStorage(context)
-            val backupData = storage.exportData()
+            val json = storage.exportData()
 
             val backupFile = File(
-                context.filesDir,
+                context.applicationContext.filesDir,
                 BACKUP_FILE_NAME
             )
 
-            backupFile.writeText(
-                backupData,
-                Charsets.UTF_8
-            )
+            backupFile.writeText(json, Charsets.UTF_8)
 
-            backupFile
-
-        } catch (e: Exception) {
+            backupFile.takeIf { it.exists() && it.length() > 0L }
+        } catch (_: Exception) {
             null
         }
     }
 
-    /**
-     * استرجاع البيانات من ملف نسخة احتياطية.
-     */
-    fun restoreBackup(
-        context: Context,
-        backupFile: File
-    ): Boolean {
-
-        return try {
-            if (!backupFile.exists() || !backupFile.isFile) {
-                return false
-            }
-
-            val content = backupFile.readText(
-                Charsets.UTF_8
-            )
-
-            if (content.isBlank()) {
-                return false
-            }
-
-            GameStorage(context).importData(content)
-
-        } catch (e: Exception) {
-            false
-        }
-    }
-
-    /**
-     * استرجاع البيانات مباشرة من نص JSON.
-     */
-    fun restoreFromJson(
-        context: Context,
-        json: String
-    ): Boolean {
-
-        if (json.isBlank()) return false
-
-        return try {
-            GameStorage(context).importData(json)
-        } catch (e: Exception) {
-            false
-        }
-    }
-
-    /**
-     * قراءة النسخة الاحتياطية الموجودة داخل التطبيق.
-     */
     fun readBackup(context: Context): String? {
-
         return try {
             val backupFile = File(
-                context.filesDir,
+                context.applicationContext.filesDir,
                 BACKUP_FILE_NAME
             )
 
-            if (!backupFile.exists()) {
-                null
-            } else {
-                backupFile.readText(Charsets.UTF_8)
+            if (!backupFile.exists() || backupFile.length() > MAX_BACKUP_SIZE) {
+                return null
             }
 
-        } catch (e: IOException) {
+            backupFile.readText(Charsets.UTF_8)
+        } catch (_: Exception) {
             null
         }
     }
 
-    /**
-     * حذف النسخة الاحتياطية الداخلية.
-     */
-    fun deleteBackup(context: Context): Boolean {
-
+    fun restoreBackup(context: Context, file: File): Boolean {
         return try {
-            val backupFile = File(
-                context.filesDir,
-                BACKUP_FILE_NAME
-            )
-
-            if (backupFile.exists()) {
-                backupFile.delete()
-            } else {
-                true
+            if (!file.exists() || !file.isFile) return false
+            if (file.length() <= 0L || file.length() > MAX_BACKUP_SIZE) {
+                return false
             }
 
-        } catch (e: Exception) {
+            val json = file.readText(Charsets.UTF_8)
+            restoreFromJson(context, json)
+        } catch (_: Exception) {
             false
         }
     }
 
-    /**
-     * التحقق من وجود نسخة احتياطية.
-     */
-    fun hasBackup(context: Context): Boolean {
+    fun restoreFromJson(context: Context, json: String): Boolean {
+        if (json.isBlank() || json.toByteArray(Charsets.UTF_8).size > MAX_BACKUP_SIZE) {
+            return false
+        }
 
+        return try {
+            // Validate the backup before changing any existing data.
+            val root = JSONObject(json)
+
+            if (root.optString("app") != "GameShelf") {
+                return false
+            }
+
+            val version = root.optInt("version", -1)
+            if (version != 1) return false
+
+            val games = root.optJSONArray("games") ?: return false
+
+            // Reject malformed records instead of silently wiping the library.
+            for (i in 0 until games.length()) {
+                val item = games.optJSONObject(i) ?: return false
+
+                if (item.optString("title").isBlank()) {
+                    return false
+                }
+
+                val playtime = item.optInt("playtimeMinutes", 0)
+                if (playtime < 0) return false
+            }
+
+            val storage = GameStorage(context)
+            storage.importData(json)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun deleteBackup(context: Context): Boolean {
+        return try {
+            val backupFile = File(
+                context.applicationContext.filesDir,
+                BACKUP_FILE_NAME
+            )
+
+            !backupFile.exists() || backupFile.delete()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun hasBackup(context: Context): Boolean {
         val backupFile = File(
-            context.filesDir,
+            context.applicationContext.filesDir,
             BACKUP_FILE_NAME
         )
 
-        return backupFile.exists() && backupFile.length() > 0
+        return backupFile.exists() && backupFile.length() > 0L
     }
 }
