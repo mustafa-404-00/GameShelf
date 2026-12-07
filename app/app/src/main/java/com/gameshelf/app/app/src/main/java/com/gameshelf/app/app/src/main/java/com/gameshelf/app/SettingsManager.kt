@@ -1,3 +1,4 @@
+
 package com.gameshelf.app
 
 import android.content.Context
@@ -6,7 +7,7 @@ data class AppSettings(
     val themeId: String = "purple",
     val languageCode: String = "en",
     val notificationsEnabled: Boolean = true,
-    val autoTrackPlaytime: Boolean = true,
+    val autoTrackPlaytime: Boolean = false,
     val confirmBeforeDelete: Boolean = true,
     val showRecentlyPlayed: Boolean = true,
     val compactGameCards: Boolean = false,
@@ -17,8 +18,17 @@ object SettingsManager {
 
     private const val PREFS_NAME = "gameshelf_settings"
 
+    private const val KEY_THEME = "theme_id"
+    private const val KEY_LANGUAGE = "language_code"
+    private const val KEY_NOTIFICATIONS = "notifications_enabled"
+    private const val KEY_AUTO_TRACK = "auto_track_playtime"
+    private const val KEY_CONFIRM_DELETE = "confirm_before_delete"
+    private const val KEY_RECENTLY_PLAYED = "show_recently_played"
+    private const val KEY_COMPACT_CARDS = "compact_game_cards"
+    private const val KEY_SHOW_PLAYTIME = "show_playtime"
+
     private fun preferences(context: Context) =
-        context.getSharedPreferences(
+        context.applicationContext.getSharedPreferences(
             PREFS_NAME,
             Context.MODE_PRIVATE
         )
@@ -27,79 +37,27 @@ object SettingsManager {
         val prefs = preferences(context)
 
         return AppSettings(
-            themeId = prefs.getString(
-                "theme_id",
-                "purple"
-            ) ?: "purple",
-
-            languageCode = prefs.getString(
-                "language_code",
-                "en"
-            ) ?: "en",
-
-            notificationsEnabled = prefs.getBoolean(
-                "notifications_enabled",
-                true
-            ),
-
-            autoTrackPlaytime = prefs.getBoolean(
-                "auto_track_playtime",
-                true
-            ),
-
-            confirmBeforeDelete = prefs.getBoolean(
-                "confirm_before_delete",
-                true
-            ),
-
-            showRecentlyPlayed = prefs.getBoolean(
-                "show_recently_played",
-                true
-            ),
-
-            compactGameCards = prefs.getBoolean(
-                "compact_game_cards",
-                false
-            ),
-
-            showPlaytime = prefs.getBoolean(
-                "show_playtime",
-                true
-            )
+            themeId = prefs.getString(KEY_THEME, "purple") ?: "purple",
+            languageCode = prefs.getString(KEY_LANGUAGE, "en") ?: "en",
+            notificationsEnabled = prefs.getBoolean(KEY_NOTIFICATIONS, true),
+            autoTrackPlaytime = prefs.getBoolean(KEY_AUTO_TRACK, false),
+            confirmBeforeDelete = prefs.getBoolean(KEY_CONFIRM_DELETE, true),
+            showRecentlyPlayed = prefs.getBoolean(KEY_RECENTLY_PLAYED, true),
+            compactGameCards = prefs.getBoolean(KEY_COMPACT_CARDS, false),
+            showPlaytime = prefs.getBoolean(KEY_SHOW_PLAYTIME, true)
         )
     }
 
-    fun saveSettings(
-        context: Context,
-        settings: AppSettings
-    ) {
+    fun saveSettings(context: Context, settings: AppSettings) {
         preferences(context).edit()
-            .putString("theme_id", settings.themeId)
-            .putString("language_code", settings.languageCode)
-            .putBoolean(
-                "notifications_enabled",
-                settings.notificationsEnabled
-            )
-            .putBoolean(
-                "auto_track_playtime",
-                settings.autoTrackPlaytime
-            )
-            .putBoolean(
-                "confirm_before_delete",
-                settings.confirmBeforeDelete
-            )
-            .putBoolean(
-                "show_recently_played",
-                settings.showRecentlyPlayed
-            )
-            .putBoolean(
-                "compact_game_cards",
-                settings.compactGameCards
-            )
-            .putBoolean(
-                "show_playtime",
-                settings.showPlaytime
-            )
+            .putString(KEY_THEME, settings.themeId)
+            .putString(KEY_LANGUAGE, settings.languageCode)
+            .putBoolean(KEY_NOTIFICATIONS, settings.notificationsEnabled)
+            .putBoolean(KEY_AUTO_TRACK, settings.autoTrackPlaytime)
+            .putBoolean(KEY_CONFIRM_DELETE, settings.confirmBeforeDelete)
+            .putBoolean(KEY_RECENTLY_PLAYED, settings.showRecentlyPlayed)
+            .putBoolean(KEY_COMPACT_CARDS, settings.compactGameCards)
+            .putBoolean(KEY_SHOW_PLAYTIME, settings.showPlaytime)
             .apply()
     }
 
@@ -110,44 +68,40 @@ object SettingsManager {
     ) {
         val prefs = preferences(context)
 
-        val validKeys = setOf(
-            "notifications_enabled",
-            "auto_track_playtime",
-            "confirm_before_delete",
-            "show_recently_played",
-            "compact_game_cards",
-            "show_playtime"
-        )
+        when (key) {
+            "notifications_enabled" ->
+                prefs.edit().putBoolean(KEY_NOTIFICATIONS, value).apply()
 
-        if (key !in validKeys) return
+            "auto_track_playtime" ->
+                prefs.edit().putBoolean(KEY_AUTO_TRACK, value).apply()
 
-        prefs.edit()
-            .putBoolean(key, value)
+            "confirm_before_delete" ->
+                prefs.edit().putBoolean(KEY_CONFIRM_DELETE, value).apply()
+
+            "show_recently_played" ->
+                prefs.edit().putBoolean(KEY_RECENTLY_PLAYED, value).apply()
+
+            "compact_game_cards" ->
+                prefs.edit().putBoolean(KEY_COMPACT_CARDS, value).apply()
+
+            "show_playtime" ->
+                prefs.edit().putBoolean(KEY_SHOW_PLAYTIME, value).apply()
+        }
+    }
+
+    fun updateTheme(context: Context, themeId: String) {
+        preferences(context).edit()
+            .putString(KEY_THEME, themeId)
             .apply()
     }
 
-    fun updateTheme(
-        context: Context,
-        themeId: String
-    ) {
-        ThemeManager.saveTheme(context, themeId)
-    }
-
-    fun updateLanguage(
-        context: Context,
-        languageCode: String
-    ) {
-        LanguageManager.applyLanguage(
-            context,
-            languageCode
-        )
+    fun updateLanguage(context: Context, languageCode: String) {
+        preferences(context).edit()
+            .putString(KEY_LANGUAGE, languageCode)
+            .apply()
     }
 
     fun resetSettings(context: Context) {
-        preferences(context).edit()
-            .clear()
-            .putString("theme_id", "purple")
-            .putString("language_code", "en")
-            .apply()
+        preferences(context).edit().clear().apply()
     }
 }
