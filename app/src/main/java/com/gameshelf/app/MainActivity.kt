@@ -66,7 +66,7 @@ fun GameShelfApp() {
         settings = SettingsManager.getSettings(context)
     }
 
-    // NEW: scan installed games once when the app opens.
+    // Scan installed games once when the app opens.
     LaunchedEffect(Unit) {
         val added = InstalledGamesScanner.scanAndAdd(context, storage)
         if (added > 0) refreshGames()
@@ -318,19 +318,6 @@ fun GameShelfApp() {
 }
 
 @Composable
-fun PageTitle(title: String, subtitle: String, accent: Color) {
-    Column(modifier = Modifier.padding(bottom = 18.dp)) {
-        Text(
-            title,
-            color = Color.White,
-            fontSize = 27.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(subtitle, color = accent, fontSize = 13.sp)
-    }
-}
-
-@Composable
 fun HomeScreen(
     games: List<Game>,
     accent: Color,
@@ -432,29 +419,6 @@ fun HomeScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-fun SummaryCard(
-    title: String,
-    value: String,
-    accent: Color,
-    surface: Color,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .background(surface, RoundedCornerShape(16.dp))
-            .padding(13.dp)
-    ) {
-        Text(
-            value,
-            color = accent,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(title, color = Color.LightGray, fontSize = 11.sp)
     }
 }
 
@@ -773,19 +737,6 @@ fun StatsScreen(
 }
 
 @Composable
-fun StatsLine(title: String, count: Int, accent: Color) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(title, color = Color.LightGray)
-        Text(count.toString(), color = accent, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
 fun SettingsScreen(
     settings: AppSettings,
     themeId: String,
@@ -913,4 +864,33 @@ fun SettingsScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = accent)
             ) {
                 Icon(Icons.Default.Sync, null)
-                Spacer(Modif
+                Spacer(Modifier.width(8.dp))
+                Text("Sync Playtime")
+            }
+        }
+
+        item {
+            SettingsSection("Backup & Restore")
+
+            Button(
+                onClick = onExport,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = accent)
+            ) {
+                Icon(Icons.Default.FileUpload, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Export Backup")
+            }
+
+            Button(
+                onClick = onImport,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = surface)
+            ) {
+                Icon(Icons.Default.FileDownload, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Import Backup")
+            }
+        }
+    }
+}
