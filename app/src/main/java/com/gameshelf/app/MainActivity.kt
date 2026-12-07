@@ -551,19 +551,12 @@ fun GameCard(
             .padding(if (compact) 10.dp else 15.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(if (compact) 38.dp else 48.dp)
-                .background(accent.copy(alpha = 0.15f), RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Default.SportsEsports,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(if (compact) 22.dp else 27.dp)
-            )
-        }
+        // NEW: real app icon for installed games.
+        GameIcon(
+            packageName = game.packageName,
+            accent = accent,
+            size = if (compact) 38.dp else 48.dp
+        )
 
         Spacer(Modifier.width(12.dp))
 
