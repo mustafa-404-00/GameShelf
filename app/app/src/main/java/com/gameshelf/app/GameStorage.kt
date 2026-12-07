@@ -24,36 +24,61 @@ class GameStorage(context: Context) {
         Context.MODE_PRIVATE
     )
 
+    companion object {
+        private const val KEY_GAMES = "games"
+    }
+
     fun getGames(): List<Game> {
         return try {
-            val saved = prefs.getString("games", "[]") ?: "[]"
+            val saved = prefs.getString(KEY_GAMES, "[]") ?: "[]"
             val array = JSONArray(saved)
             val games = mutableListOf<Game>()
 
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
-
-                val title = item.optString("title", "").trim()
-                if (title.isEmpty()) continue
-
-                games.add(
-                    Game(
-                        id = item.optString("id", UUID.randomUUID().toString()),
-                        title = title,
-                        platform = item.optString("platform", "Android"),
-                        status = item.optString("status", "Playing"),
-                        playtimeMinutes = item.optInt("playtimeMinutes", 0)
-                            .coerceAtLeast(0),
-                        packageName = item.optString("packageName", ""),
-                        addedAt = item.optLong("addedAt", System.currentTimeMillis()),
-                        lastPlayedAt = item.optLong("lastPlayedAt", 0L)
-                    )
-                )
+                val game = parseGame(item) ?: continue
+                games.add(game)
             }
 
             games
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
+        }
+    }
+
+    private fun parseGame(item: JSONObject): Game? {
+        val title = item.optString("title", "").trim()
+        if (title.isEmpty()) return null
+
+        return Game(
+            id = item.optString("id")
+                .takeIf { it.isNotBlank() }
+                ?: UUID.randomUUID().toString(),
+            title = title,
+            platform = item.optString("platform", "Android")
+                .ifBlank { "Android" },
+            status = item.optString("status", "Playing")
+                .ifBlank { "Playing" },
+            playtimeMinutes = item.optInt("playtimeMinutes", 0)
+                .coerceAtLeast(0),
+            packageName = item.optString("packageName", ""),
+            addedAt = item.optLong("addedAt", System.currentTimeMillis())
+                .coerceAtLeast(0L),
+            lastPlayedAt = item.optLong("lastPlayedAt", 0L)
+                .coerceAtLeast(0L)
+        )
+    }
+
+    private fun gameToJson(game: Game): JSONObject {
+        return JSONObject().apply {
+            put("id", game.id)
+            put("title", game.title)
+            put("platform", game.platform)
+            put("status", game.status)
+            put("playtimeMinutes", game.playtimeMinutes.coerceAtLeast(0))
+            put("packageName", game.packageName)
+            put("addedAt", game.addedAt)
+            put("lastPlayedAt", game.lastPlayedAt)
         }
     }
 
@@ -61,31 +86,20 @@ class GameStorage(context: Context) {
         val array = JSONArray()
 
         games.forEach { game ->
-            array.put(
-                JSONObject().apply {
-                    put("id", game.id)
-                    put("title", game.title)
-                    put("platform", game.platform)
-                    put("status", game.status)
-                    put("playtimeMinutes", game.playtimeMinutes.coerceAtLeast(0))
-                    put("packageName", game.packageName)
-                    put("addedAt", game.addedAt)
-                    put("lastPlayedAt", game.lastPlayedAt)
-                }
-            )
+            if (game.title.isNotBlank()) {
+                array.put(gameToJson(game))
+            }
         }
 
         prefs.edit()
-            .putString("games", array.toString())
+            .putString(KEY_GAMES, array.toString())
             .apply()
     }
 
     fun addGame(game: Game) {
         val games = getGames().toMutableList()
-
         games.removeAll { it.id == game.id }
         games.add(game)
-
         saveGames(games)
     }
 
@@ -103,9 +117,7 @@ class GameStorage(context: Context) {
     }
 
     fun deleteGame(id: String) {
-        saveGames(
-            getGames().filterNot { it.id == id }
-        )
+        saveGames(getGames().filterNot { it.id == id })
     }
 
     fun getGame(id: String): Game? {
@@ -140,7 +152,7 @@ class GameStorage(context: Context) {
 
     fun clearAllGames() {
         prefs.edit()
-            .remove("games")
+            .remove(KEY_GAMES)
             .apply()
     }
 
@@ -148,18 +160,7 @@ class GameStorage(context: Context) {
         val gamesArray = JSONArray()
 
         getGames().forEach { game ->
-            gamesArray.put(
-                JSONObject().apply {
-                    put("id", game.id)
-                    put("title", game.title)
-                    put("platform", game.platform)
-                    put("status", game.status)
-                    put("playtimeMinutes", game.playtimeMinutes)
-                    put("packageName", game.packageName)
-                    put("addedAt", game.addedAt)
-                    put("lastPlayedAt", game.lastPlayedAt)
-                }
-            )
+            gamesArray.put(gameToJson(game))
         }
 
         return JSONObject().apply {
@@ -172,43 +173,33 @@ class GameStorage(context: Context) {
 
     fun importData(json: String): Boolean {
         return try {
+            if (json.isBlank()) return false
+
             val root = JSONObject(json)
             val array = root.optJSONArray("games") ?: return false
+
             val imported = mutableListOf<Game>()
+            val importedIds = mutableSetOf<String>()
 
             for (i in 0 until array.length()) {
-                val item = array.optJSONObject(i) ?: continue
+                val item = array.optJSONObject(i) ?: return false
+                val game = parseGame(item) ?: return false
 
-                val title = item.optString("title", "").trim()
-                if (title.isEmpty()) continue
+                // Ensure every imported game has a unique ID.
+                val uniqueGame = if (game.id in importedIds) {
+                    game.copy(id = UUID.randomUUID().toString())
+                } else {
+                    game
+                }
 
-                imported.add(
-                    Game(
-                        id = item.optString(
-                            "id",
-                            UUID.randomUUID().toString()
-                        ),
-                        title = title,
-                        platform = item.optString("platform", "Android"),
-                        status = item.optString("status", "Playing"),
-                        playtimeMinutes = item.optInt(
-                            "playtimeMinutes",
-                            0
-                        ).coerceAtLeast(0),
-                        packageName = item.optString("packageName", ""),
-                        addedAt = item.optLong(
-                            "addedAt",
-                            System.currentTimeMillis()
-                        ),
-                        lastPlayedAt = item.optLong("lastPlayedAt", 0L)
-                    )
-                )
+                importedIds.add(uniqueGame.id)
+                imported.add(uniqueGame)
             }
 
+            // Save only after the complete backup has been validated.
             saveGames(imported)
             true
-
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             false
         }
     }
