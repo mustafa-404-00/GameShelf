@@ -10,25 +10,71 @@ data class GamingPlatform(
 
 object PlatformManager {
 
-    val platforms = listOf(
-        GamingPlatform("android", "Android", "Mobile", "Android mobile games"),
-        GamingPlatform("ios", "iOS", "Mobile", "iPhone and iPad games"),
-        GamingPlatform("pc", "PC", "Computer", "Windows and Linux games"),
-        GamingPlatform("steam", "Steam", "Computer", "Steam library"),
-        GamingPlatform("playstation", "PlayStation", "Console", "PlayStation consoles"),
-        GamingPlatform("xbox", "Xbox", "Console", "Xbox consoles"),
-        GamingPlatform("switch", "Nintendo Switch", "Console", "Nintendo Switch games"),
-        GamingPlatform("other", "Other", "Other", "Other gaming platforms")
+    private val platforms = listOf(
+        GamingPlatform(
+            id = "android",
+            name = "Android",
+            category = "Mobile",
+            description = "Android mobile games"
+        ),
+        GamingPlatform(
+            id = "ios",
+            name = "iOS",
+            category = "Mobile",
+            description = "iPhone and iPad games"
+        ),
+        GamingPlatform(
+            id = "pc",
+            name = "PC",
+            category = "Computer",
+            description = "Windows and Linux games"
+        ),
+        GamingPlatform(
+            id = "steam",
+            name = "Steam",
+            category = "Computer",
+            description = "Steam library"
+        ),
+        GamingPlatform(
+            id = "playstation",
+            name = "PlayStation",
+            category = "Console",
+            description = "PlayStation consoles"
+        ),
+        GamingPlatform(
+            id = "xbox",
+            name = "Xbox",
+            category = "Console",
+            description = "Xbox consoles"
+        ),
+        GamingPlatform(
+            id = "switch",
+            name = "Nintendo Switch",
+            category = "Console",
+            description = "Nintendo Switch games"
+        ),
+        GamingPlatform(
+            id = "other",
+            name = "Other",
+            category = "Other",
+            description = "Other gaming platforms"
+        )
     )
 
-    fun getAll(): List<GamingPlatform> = platforms
+    fun getAll(): List<GamingPlatform> {
+        return platforms
+    }
 
-    fun getNames(): List<String> = platforms.map { it.name }
+    fun getNames(): List<String> {
+        return platforms.map { it.name }
+    }
 
     fun find(name: String): GamingPlatform? {
+        val searchName = name.trim()
+
         return platforms.firstOrNull {
-            it.name.equals(name.trim(), ignoreCase = true) ||
-            it.id.equals(name.trim(), ignoreCase = true)
+            it.name.equals(searchName, ignoreCase = true) ||
+            it.id.equals(searchName, ignoreCase = true)
         }
     }
 
@@ -41,7 +87,7 @@ object PlatformManager {
         }
 
         return games.filter {
-            it.platform.equals(platform, ignoreCase = true)
+            it.platform.equals(platform.trim(), ignoreCase = true)
         }
     }
 
