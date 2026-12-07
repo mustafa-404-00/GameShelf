@@ -1,3 +1,4 @@
+
 package com.gameshelf.app
 
 import android.app.AppOpsManager
@@ -5,6 +6,7 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import java.text.SimpleDateFormat
@@ -33,23 +35,20 @@ class UsageTracker(context: Context) {
                 appContext.packageName
             ) == AppOpsManager.MODE_ALLOWED
 
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             false
         }
     }
 
     fun openUsageAccessSettings() {
         try {
-            val intent = Intent(
-                Settings.ACTION_USAGE_ACCESS_SETTINGS
-            ).apply {
+            val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
 
             appContext.startActivity(intent)
-
-        } catch (e: Exception) {
-            // Settings screen unavailable
+        } catch (_: Exception) {
+            // Settings screen is unavailable on this device.
         }
     }
 
@@ -59,11 +58,18 @@ class UsageTracker(context: Context) {
 
         if (!hasUsageAccess()) return emptyMap()
 
-        val trackedPackages = games
-            .filter { it.packageName.isNotBlank() }
+        val trackedGames = games.filter {
+            it.packageName.isNotBlank()
+        }
+
+        if (trackedGames.isEmpty()) return emptyMap()
+
+        val packageToGame = trackedGames
             .associateBy { it.packageName }
 
-        if (trackedPackages.isEmpty()) return emptyMap()
+        val usageManager = appContext.getSystemService(
+            Context.USAGE_STATS_SERVICE
+        ) as? UsageStatsManager ?: return emptyMap()
 
         val calendar = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)
@@ -75,93 +81,94 @@ class UsageTracker(context: Context) {
         val startTime = calendar.timeInMillis
         val endTime = System.currentTimeMillis()
 
-        return try {
-            val manager = appContext.getSystemService(
-                Context.USAGE_STATS_SERVICE
-            ) as UsageStatsManager
+        val events = try {
+            usageManager.queryEvents(startTime, endTime)
+        } catch (_: Exception) {
+            return emptyMap()
+        }
 
-            val events = manager.queryEvents(
-                startTime,
-                endTime
-            )
+        val event = UsageEvents.Event()
 
-            val event = UsageEvents.Event()
+        val sessions = mutableMapOf<String, Long>()
+        val durations = mutableMapOf<String, Long>()
 
-            val foregroundStarts = mutableMapOf<String, Long>()
-            val totalTime = mutableMapOf<String, Long>()
+        var activePackage: String? = null
+        var activeStartTime = 0L
 
-            while (events.hasNextEvent()) {
+        fun closeActiveSession(timestamp: Long) {
+            val currentPackage = activePackage ?: return
 
-                events.getNextEvent(event)
+            val duration = (timestamp - activeStartTime)
+                .coerceAtLeast(0L)
 
-                val packageName = event.packageName ?: continue
+            if (duration > 0L) {
+                durations[currentPackage] =
+                    (durations[currentPackage] ?: 0L) + duration
+            }
 
-                if (!trackedPackages.containsKey(packageName)) {
-                    continue
-                }
+            activePackage = null
+            activeStartTime = 0L
+        }
 
-                val timestamp = event.timeStamp
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
 
-                when (event.eventType) {
+            val eventType = event.eventType
+            val packageName = event.packageName ?: continue
+            val timestamp = event.timeStamp
 
-                    UsageEvents.Event.MOVE_TO_FOREGROUND,
-                    UsageEvents.Event.ACTIVITY_RESUMED -> {
+            val isForeground = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                    eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+            } else {
+                eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+            }
 
-                        if (!foregroundStarts.containsKey(packageName)) {
-                            foregroundStarts[packageName] = timestamp
-                        }
-                    }
+            val isBackground = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                eventType == UsageEvents.Event.ACTIVITY_PAUSED ||
+                    eventType == UsageEvents.Event.MOVE_TO_BACKGROUND
+            } else {
+                eventType == UsageEvents.Event.MOVE_TO_BACKGROUND
+            }
 
-                    UsageEvents.Event.MOVE_TO_BACKGROUND,
-                    UsageEvents.Event.ACTIVITY_PAUSED -> {
+            if (isForeground) {
+                // Close the previous tracked app session.
+                closeActiveSession(timestamp)
 
-                        val start = foregroundStarts.remove(packageName)
-
-                        if (start != null && timestamp > start) {
-                            val duration = timestamp - start
-
-                            totalTime[packageName] =
-                                (totalTime[packageName] ?: 0L) + duration
-                        }
-                    }
+                if (packageToGame.containsKey(packageName)) {
+                    activePackage = packageName
+                    activeStartTime = timestamp
+                    sessions[packageName] = timestamp
                 }
             }
 
-            foregroundStarts.forEach { (packageName, start) ->
-
-                if (endTime > start) {
-                    val duration = endTime - start
-
-                    totalTime[packageName] =
-                        (totalTime[packageName] ?: 0L) + duration
-                }
+            if (isBackground && activePackage == packageName) {
+                closeActiveSession(timestamp)
             }
+        }
 
-            val result = mutableMapOf<String, Int>()
+        // Include the currently running game until now.
+        closeActiveSession(endTime)
 
-            trackedPackages.forEach { (packageName, game) ->
+        val result = mutableMapOf<String, Int>()
 
-                val minutes = (
-                    (totalTime[packageName] ?: 0L) / 60000L
-                ).toInt()
+        trackedGames.forEach { game ->
+            val totalMillis = durations[game.packageName] ?: 0L
+            val minutes = (totalMillis / 60_000L)
+                .coerceAtMost(Int.MAX_VALUE.toLong())
+                .toInt()
 
+            if (minutes > 0) {
                 result[game.id] = minutes
             }
-
-            result
-
-        } catch (e: SecurityException) {
-            emptyMap()
-        } catch (e: Exception) {
-            emptyMap()
         }
+
+        return result
     }
 
-    /**
-     * مزامنة وقت اللعب اليومي مع إجمالي وقت كل لعبة.
-     * تتم إضافة الزيادة الجديدة فقط لتجنب تكرار احتساب الوقت.
-     */
-    fun syncTodayPlaytime(storage: GameStorage): Boolean {
+    fun syncTodayPlaytime(
+        storage: GameStorage
+    ): Boolean {
 
         if (!hasUsageAccess()) return false
 
@@ -178,30 +185,28 @@ class UsageTracker(context: Context) {
 
                 val key = "${dateKey}_${gameId}"
 
-                val previousMinutes = syncPrefs.getInt(
-                    key,
-                    0
-                )
+                val previousMinutes = syncPrefs.getInt(key, 0)
 
                 if (currentMinutes > previousMinutes) {
-
                     val difference = currentMinutes - previousMinutes
 
-                    storage.addPlaytime(
-                        gameId,
-                        difference
-                    )
-
-                    syncPrefs.edit()
-                        .putInt(key, currentMinutes)
-                        .apply()
+                    storage.addPlaytime(gameId, difference)
                 }
+
+                // Save the latest total for this game today.
+                syncPrefs.edit()
+                    .putInt(key, currentMinutes)
+                    .apply()
             }
 
             true
 
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             false
         }
+    }
+
+    fun clearSyncHistory() {
+        syncPrefs.edit().clear().apply()
     }
 }
