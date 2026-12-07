@@ -19,16 +19,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.font.FontWeight
-import java.io.File
 
 class MainActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         setContent {
             GameShelfApp()
         }
@@ -37,26 +35,15 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun GameShelfApp() {
-
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val storage = remember { GameStorage(context) }
     val usageTracker = remember { UsageTracker(context) }
 
-    var games by remember {
-        mutableStateOf(storage.getGames())
-    }
-
-    var selectedPage by remember {
-        mutableStateOf("Home")
-    }
-
-    var editingGame by remember {
-        mutableStateOf<Game?>(null)
-    }
-
-    var showEditor by remember {
-        mutableStateOf(false)
-    }
+    var games by remember { mutableStateOf(storage.getGames()) }
+    var selectedPage by remember { mutableStateOf("Home") }
+    var editingGame by remember { mutableStateOf<Game?>(null) }
+    var showEditor by remember { mutableStateOf(false) }
+    var gameToDelete by remember { mutableStateOf<Game?>(null) }
 
     var selectedThemeId by remember {
         mutableStateOf(ThemeManager.getSavedTheme(context).id)
@@ -67,7 +54,6 @@ fun GameShelfApp() {
     }
 
     val theme = ThemeManager.getTheme(selectedThemeId)
-
     val background = theme.background
     val surface = theme.surface
     val accent = theme.primary
@@ -77,18 +63,25 @@ fun GameShelfApp() {
         games = storage.getGames()
     }
 
+    fun refreshSettings() {
+        settings = SettingsManager.getSettings(context)
+    }
+
+    // Sync once when the app opens if automatic tracking is enabled.
+    LaunchedEffect(settings.autoTrackPlaytime) {
+        if (settings.autoTrackPlaytime && usageTracker.hasUsageAccess()) {
+            usageTracker.syncTodayPlaytime(storage)
+            refreshGames()
+        }
+    }
+
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->
-
         if (uri != null) {
             try {
-                val backup = BackupManager.createBackup(context)
-
-                if (backup != null) {
-                    context.contentResolver.openOutputStream(uri)?.use {
-                        it.write(backup.readBytes())
-                    }
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
+                    it.write(storage.exportData())
                 }
             } catch (_: Exception) {
             }
@@ -98,18 +91,16 @@ fun GameShelfApp() {
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
-
         if (uri != null) {
             try {
-                val json = context.contentResolver
-                    .openInputStream(uri)
+                val json = context.contentResolver.openInputStream(uri)
                     ?.bufferedReader()
                     ?.use { it.readText() }
 
-                if (!json.isNullOrBlank()) {
-                    if (BackupManager.restoreFromJson(context, json)) {
-                        refreshGames()
-                    }
+                if (!json.isNullOrBlank() &&
+                    BackupManager.restoreFromJson(context, json)
+                ) {
+                    refreshGames()
                 }
             } catch (_: Exception) {
             }
@@ -127,7 +118,6 @@ fun GameShelfApp() {
             onSurface = textColor
         )
     ) {
-
         Scaffold(
             containerColor = background,
             bottomBar = {
@@ -174,50 +164,51 @@ fun GameShelfApp() {
                         containerColor = accent,
                         contentColor = Color.White
                     ) {
-                        Icon(
-                            Icons.Default.Add,
-                            contentDescription = "Add Game"
-                        )
+                        Icon(Icons.Default.Add, contentDescription = "Add Game")
                     }
                 }
             }
         ) { padding ->
-
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
             ) {
-
                 when (selectedPage) {
-
                     "Home" -> HomeScreen(
                         games = games,
                         accent = accent,
                         surface = surface,
-                        onOpenLibrary = {
-                            selectedPage = "Library"
-                        }
+                        showRecentlyPlayed = settings.showRecentlyPlayed,
+                        onOpenLibrary = { selectedPage = "Library" }
                     )
 
                     "Library" -> LibraryScreen(
                         games = games,
                         accent = accent,
                         surface = surface,
+                        showPlaytime = settings.showPlaytime,
+                        compactCards = settings.compactGameCards,
                         onEdit = { game ->
                             editingGame = game
                             showEditor = true
                         },
                         onDelete = { game ->
-                            storage.deleteGame(game.id)
-                            refreshGames()
+                            if (settings.confirmBeforeDelete) {
+                                gameToDelete = game
+                            } else {
+                                storage.deleteGame(game.id)
+                                refreshGames()
+                            }
                         }
                     )
 
                     "Wishlist" -> WishlistScreen(
                         games = games,
                         accent = accent,
-                        surface = surface
+                        surface = surface,
+                        showPlaytime = settings.showPlaytime,
+                        compactCards = settings.compactGameCards
                     )
 
                     "Stats" -> StatsScreen(
@@ -235,36 +226,67 @@ fun GameShelfApp() {
                         onThemeChange = { id ->
                             ThemeManager.saveTheme(context, id)
                             selectedThemeId = id
-                            settings = SettingsManager.getSettings(context)
+                            refreshSettings()
                         },
                         onLanguageChange = { code ->
                             LanguageManager.applyLanguage(context, code)
-                            settings = SettingsManager.getSettings(context)
+                            refreshSettings()
                         },
                         onSettingChange = { key, value ->
-                            SettingsManager.updateSetting(
-                                context,
-                                key,
-                                value
-                            )
-                            settings = SettingsManager.getSettings(context)
+                            SettingsManager.updateSetting(context, key, value)
+                            refreshSettings()
                         },
                         onUsageAccess = {
                             usageTracker.openUsageAccessSettings()
                         },
                         onSyncUsage = {
-                            usageTracker.syncTodayPlaytime(storage)
-                            refreshGames()
+                            if (usageTracker.hasUsageAccess()) {
+                                usageTracker.syncTodayPlaytime(storage)
+                                refreshGames()
+                            } else {
+                                usageTracker.openUsageAccessSettings()
+                            }
                         },
                         onExport = {
                             exportLauncher.launch("gameshelf_backup.json")
                         },
                         onImport = {
-                            importLauncher.launch(arrayOf("application/json", "text/json"))
+                            importLauncher.launch(
+                                arrayOf("application/json", "text/json")
+                            )
                         }
                     )
                 }
             }
+        }
+
+        if (gameToDelete != null) {
+            AlertDialog(
+                onDismissRequest = { gameToDelete = null },
+                title = { Text("Delete Game?") },
+                text = {
+                    Text("Are you sure you want to delete ${gameToDelete?.title}?")
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            gameToDelete?.let { storage.deleteGame(it.id) }
+                            gameToDelete = null
+                            refreshGames()
+                        }
+                    ) {
+                        Text("Delete", color = Color(0xFFFF647C))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { gameToDelete = null }) {
+                        Text("Cancel")
+                    }
+                },
+                containerColor = surface,
+                titleContentColor = Color.White,
+                textContentColor = Color.LightGray
+            )
         }
 
         if (showEditor) {
@@ -281,7 +303,6 @@ fun GameShelfApp() {
                     } else {
                         storage.updateGame(game)
                     }
-
                     refreshGames()
                     showEditor = false
                     editingGame = null
@@ -292,26 +313,15 @@ fun GameShelfApp() {
 }
 
 @Composable
-fun PageTitle(
-    title: String,
-    subtitle: String,
-    accent: Color
-) {
-    Column(
-        modifier = Modifier.padding(bottom = 18.dp)
-    ) {
+fun PageTitle(title: String, subtitle: String, accent: Color) {
+    Column(modifier = Modifier.padding(bottom = 18.dp)) {
         Text(
             title,
             color = Color.White,
             fontSize = 27.sp,
             fontWeight = FontWeight.Bold
         )
-
-        Text(
-            subtitle,
-            color = accent,
-            fontSize = 13.sp
-        )
+        Text(subtitle, color = accent, fontSize = 13.sp)
     }
 }
 
@@ -320,6 +330,7 @@ fun HomeScreen(
     games: List<Game>,
     accent: Color,
     surface: Color,
+    showRecentlyPlayed: Boolean,
     onOpenLibrary: () -> Unit
 ) {
     val stats = StatsManager.calculate(games)
@@ -331,67 +342,40 @@ fun HomeScreen(
         contentPadding = PaddingValues(vertical = 22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-
         item {
-            PageTitle(
-                "GameShelf",
-                "Your personal gaming universe",
-                accent
-            )
+            PageTitle("GameShelf", "Your personal gaming universe", accent)
         }
 
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        surface,
-                        RoundedCornerShape(22.dp)
-                    )
+                    .background(surface, RoundedCornerShape(22.dp))
                     .padding(20.dp)
             ) {
-                Text(
-                    "YOUR COLLECTION",
-                    color = Color.Gray,
-                    fontSize = 11.sp
-                )
-
+                Text("YOUR COLLECTION", color = Color.Gray, fontSize = 11.sp)
                 Spacer(Modifier.height(8.dp))
-
                 Text(
-                    "${stats.totalGames}",
+                    stats.totalGames.toString(),
                     color = accent,
                     fontSize = 42.sp,
                     fontWeight = FontWeight.Bold
                 )
-
-                Text(
-                    "Games in your library",
-                    color = Color.White
-                )
-
+                Text("Games in your library", color = Color.White)
                 Spacer(Modifier.height(16.dp))
-
                 Button(
                     onClick = onOpenLibrary,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accent
-                    )
+                    colors = ButtonDefaults.buttonColors(containerColor = accent)
                 ) {
                     Text("Open Library")
                     Spacer(Modifier.width(6.dp))
-                    Icon(
-                        Icons.Default.ArrowForward,
-                        contentDescription = null
-                    )
+                    Icon(Icons.Default.ArrowForward, contentDescription = null)
                 }
             }
         }
 
         item {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SummaryCard(
                     "Playing",
                     stats.playingGames.toString(),
@@ -399,7 +383,6 @@ fun HomeScreen(
                     surface,
                     Modifier.weight(1f)
                 )
-
                 SummaryCard(
                     "Completed",
                     stats.completedGames.toString(),
@@ -407,7 +390,6 @@ fun HomeScreen(
                     surface,
                     Modifier.weight(1f)
                 )
-
                 SummaryCard(
                     "Wishlist",
                     stats.wishlistGames.toString(),
@@ -418,33 +400,31 @@ fun HomeScreen(
             }
         }
 
-        item {
-            Text(
-                "Recently Added",
-                color = Color.White,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        if (games.isEmpty()) {
+        if (showRecentlyPlayed) {
             item {
-                EmptyMessage(
-                    "Your library is empty",
-                    "Add your first game to get started",
-                    accent
+                Text(
+                    "Recently Added",
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
-        } else {
-            items(
-                games.sortedByDescending { it.addedAt }.take(5),
-                key = { it.id }
-            ) { game ->
-                GameCard(
-                    game = game,
-                    accent = accent,
-                    surface = surface
-                )
+
+            if (games.isEmpty()) {
+                item {
+                    EmptyMessage(
+                        "Your library is empty",
+                        "Add your first game to get started",
+                        accent
+                    )
+                }
+            } else {
+                items(
+                    games.sortedByDescending { it.addedAt }.take(5),
+                    key = { it.id }
+                ) { game ->
+                    GameCard(game, accent, surface)
+                }
             }
         }
     }
@@ -469,12 +449,7 @@ fun SummaryCard(
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold
         )
-
-        Text(
-            title,
-            color = Color.LightGray,
-            fontSize = 11.sp
-        )
+        Text(title, color = Color.LightGray, fontSize = 11.sp)
     }
 }
 
@@ -483,6 +458,8 @@ fun LibraryScreen(
     games: List<Game>,
     accent: Color,
     surface: Color,
+    showPlaytime: Boolean,
+    compactCards: Boolean,
     onEdit: (Game) -> Unit,
     onDelete: (Game) -> Unit
 ) {
@@ -490,24 +467,15 @@ fun LibraryScreen(
     var selectedPlatform by remember { mutableStateOf("All") }
 
     val platforms = listOf(
-        "All",
-        "Android",
-        "PC",
-        "PlayStation",
-        "Xbox",
-        "Nintendo Switch",
-        "Other"
+        "All", "Android", "iOS", "PC", "Steam",
+        "PlayStation", "Xbox", "Nintendo Switch", "Other"
     )
 
     val filtered = games.filter { game ->
-        val matchesSearch = game.title.contains(
-            search,
-            ignoreCase = true
-        )
-
+        val matchesSearch = game.title.contains(search, ignoreCase = true)
         val matchesPlatform =
             selectedPlatform == "All" ||
-            game.platform.equals(selectedPlatform, true)
+            game.platform.equals(selectedPlatform, ignoreCase = true)
 
         matchesSearch && matchesPlatform
     }
@@ -517,25 +485,15 @@ fun LibraryScreen(
             .fillMaxSize()
             .padding(horizontal = 18.dp)
     ) {
-
         Spacer(Modifier.height(20.dp))
-
-        PageTitle(
-            "My Library",
-            "${games.size} games collected",
-            accent
-        )
+        PageTitle("My Library", "${games.size} games collected", accent)
 
         OutlinedTextField(
             value = search,
             onValueChange = { search = it },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = {
-                Text("Search your games...")
-            },
-            leadingIcon = {
-                Icon(Icons.Default.Search, null)
-            },
+            placeholder = { Text("Search your games...") },
+            leadingIcon = { Icon(Icons.Default.Search, null) },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
@@ -549,20 +507,14 @@ fun LibraryScreen(
         Spacer(Modifier.height(12.dp))
 
         Row(
-            modifier = Modifier.horizontalScroll(
-                rememberScrollState()
-            ),
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             platforms.forEach { platform ->
                 FilterChip(
                     selected = selectedPlatform == platform,
-                    onClick = {
-                        selectedPlatform = platform
-                    },
-                    label = {
-                        Text(platform)
-                    },
+                    onClick = { selectedPlatform = platform },
+                    label = { Text(platform) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = accent.copy(alpha = 0.2f),
                         selectedLabelColor = accent
@@ -575,15 +527,10 @@ fun LibraryScreen(
 
         if (filtered.isEmpty()) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize(),
+                modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                EmptyMessage(
-                    "No games found",
-                    "Try another search or add a game",
-                    accent
-                )
+                EmptyMessage("No games found", "Try another search or add a game", accent)
             }
         } else {
             LazyColumn(
@@ -591,33 +538,25 @@ fun LibraryScreen(
                 contentPadding = PaddingValues(bottom = 20.dp)
             ) {
                 items(filtered, key = { it.id }) { game ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) {
                             GameCard(
                                 game = game,
                                 accent = accent,
-                                surface = surface
+                                surface = surface,
+                                showPlaytime = showPlaytime,
+                                compact = compactCards
                             )
                         }
 
-                        IconButton(
-                            onClick = { onEdit(game) }
-                        ) {
-                            Icon(
-                                Icons.Default.Edit,
-                                contentDescription = "Edit",
-                                tint = accent
-                            )
+                        IconButton(onClick = { onEdit(game) }) {
+                            Icon(Icons.Default.Edit, "Edit", tint = accent)
                         }
 
-                        IconButton(
-                            onClick = { onDelete(game) }
-                        ) {
+                        IconButton(onClick = { onDelete(game) }) {
                             Icon(
                                 Icons.Default.Delete,
-                                contentDescription = "Delete",
+                                "Delete",
                                 tint = Color(0xFFFF647C)
                             )
                         }
@@ -632,59 +571,52 @@ fun LibraryScreen(
 fun GameCard(
     game: Game,
     accent: Color,
-    surface: Color
+    surface: Color,
+    showPlaytime: Boolean = true,
+    compact: Boolean = false
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                surface,
-                RoundedCornerShape(16.dp)
-            )
-            .padding(15.dp),
+            .background(surface, RoundedCornerShape(if (compact) 12.dp else 16.dp))
+            .padding(if (compact) 10.dp else 15.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-
         Box(
             modifier = Modifier
-                .size(48.dp)
-                .background(
-                    accent.copy(alpha = 0.15f),
-                    RoundedCornerShape(12.dp)
-                ),
+                .size(if (compact) 38.dp else 48.dp)
+                .background(accent.copy(alpha = 0.15f), RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 Icons.Default.SportsEsports,
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(27.dp)
+                modifier = Modifier.size(if (compact) 22.dp else 27.dp)
             )
         }
 
         Spacer(Modifier.width(12.dp))
 
-        Column(
-            modifier = Modifier.weight(1f)
-        ) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 game.title,
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp
+                fontSize = if (compact) 13.sp else 15.sp
             )
-
             Text(
                 "${game.platform} • ${game.status}",
                 color = Color.LightGray,
                 fontSize = 12.sp
             )
-
-            Text(
-                StatsManager.formatPlaytime(game.playtimeMinutes),
-                color = accent,
-                fontSize = 11.sp
-            )
+            if (showPlaytime) {
+                Text(
+                    StatsManager.formatPlaytime(game.playtimeMinutes),
+                    color = accent,
+                    fontSize = 11.sp
+                )
+            }
         }
     }
 }
@@ -693,10 +625,12 @@ fun GameCard(
 fun WishlistScreen(
     games: List<Game>,
     accent: Color,
-    surface: Color
+    surface: Color,
+    showPlaytime: Boolean,
+    compactCards: Boolean
 ) {
     val wishlist = games.filter {
-        it.status.equals("Wishlist", true)
+        it.status.equals("Wishlist", ignoreCase = true)
     }
 
     Column(
@@ -705,12 +639,7 @@ fun WishlistScreen(
             .padding(18.dp)
     ) {
         Spacer(Modifier.height(8.dp))
-
-        PageTitle(
-            "Wishlist",
-            "Games you want to play",
-            accent
-        )
+        PageTitle("Wishlist", "Games you want to play", accent)
 
         if (wishlist.isEmpty()) {
             EmptyMessage(
@@ -719,11 +648,15 @@ fun WishlistScreen(
                 accent
             )
         } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(wishlist, key = { it.id }) { game ->
-                    GameCard(game, accent, surface)
+                    GameCard(
+                        game,
+                        accent,
+                        surface,
+                        showPlaytime,
+                        compactCards
+                    )
                 }
             }
         }
@@ -745,15 +678,9 @@ fun StatsScreen(
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-
         item {
             Spacer(Modifier.height(8.dp))
-
-            PageTitle(
-                "Gaming Stats",
-                "Your gaming activity",
-                accent
-            )
+            PageTitle("Gaming Stats", "Your gaming activity", accent)
         }
 
         item {
@@ -769,9 +696,7 @@ fun StatsScreen(
         item {
             SummaryCard(
                 "Total Playtime",
-                StatsManager.formatPlaytime(
-                    stats.totalPlaytimeMinutes
-                ),
+                StatsManager.formatPlaytime(stats.totalPlaytimeMinutes),
                 accent,
                 surface,
                 Modifier.fillMaxWidth()
@@ -821,35 +746,21 @@ fun StatsScreen(
                     .background(surface, RoundedCornerShape(18.dp))
                     .padding(16.dp)
             ) {
-                Text(
-                    "Most Played Game",
-                    color = Color.Gray,
-                    fontSize = 12.sp
-                )
-
+                Text("Most Played Game", color = Color.Gray, fontSize = 12.sp)
                 Text(
                     report.mostPlayedGame,
                     color = accent,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
-
                 Spacer(Modifier.height(10.dp))
-
                 Text(
                     "Favorite Platform: ${report.favoritePlatform}",
                     color = Color.White
                 )
-
                 Spacer(Modifier.height(10.dp))
-
                 report.achievements.forEach {
-                    Text(
-                        "🏆 $it",
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(vertical = 3.dp)
-                    )
+                    Text("🏆 $it", color = Color.White, fontSize = 13.sp)
                 }
             }
         }
@@ -857,11 +768,7 @@ fun StatsScreen(
 }
 
 @Composable
-fun StatsLine(
-    title: String,
-    count: Int,
-    accent: Color
-) {
+fun StatsLine(title: String, count: Int, accent: Color) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -869,11 +776,7 @@ fun StatsLine(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(title, color = Color.LightGray)
-        Text(
-            count.toString(),
-            color = accent,
-            fontWeight = FontWeight.Bold
-        )
+        Text(count.toString(), color = accent, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -899,85 +802,60 @@ fun SettingsScreen(
         contentPadding = PaddingValues(vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-
         item {
-            PageTitle(
-                "Settings",
-                "Customize your GameShelf",
-                accent
-            )
+            PageTitle("Settings", "Customize your GameShelf", accent)
         }
 
         item {
-            SettingsSection("Appearance", surface)
+            SettingsSection("Appearance")
 
-            Text(
-                "Accent Theme",
-                color = Color.White,
-                fontWeight = FontWeight.Bold
-            )
+            Text("Accent Theme", color = Color.White, fontWeight = FontWeight.Bold)
 
             ThemeManager.getAllThemes().forEach { theme ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            onThemeChange(theme.id)
-                        }
+                        .clickable { onThemeChange(theme.id) }
                         .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         Modifier
                             .size(24.dp)
-                            .background(
-                                theme.primary,
-                                RoundedCornerShape(8.dp)
-                            )
+                            .background(theme.primary, RoundedCornerShape(8.dp))
                     )
-
                     Spacer(Modifier.width(12.dp))
-
                     Text(
                         theme.name,
                         color = Color.White,
                         modifier = Modifier.weight(1f)
                     )
-
                     if (themeId == theme.id) {
-                        Icon(
-                            Icons.Default.Check,
-                            contentDescription = null,
-                            tint = theme.primary
-                        )
+                        Icon(Icons.Default.Check, null, tint = theme.primary)
                     }
                 }
             }
         }
 
         item {
-            SettingsSection("Language", surface)
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            SettingsSection("Language")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     onClick = { onLanguageChange("en") },
+                    modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (settings.languageCode == "en") accent else surface
-                    ),
-                    modifier = Modifier.weight(1f)
+                    )
                 ) {
                     Text("English")
                 }
 
                 Button(
                     onClick = { onLanguageChange("ar") },
+                    modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (settings.languageCode == "ar") accent else surface
-                    ),
-                    modifier = Modifier.weight(1f)
+                    )
                 ) {
                     Text("العربية")
                 }
@@ -985,75 +863,41 @@ fun SettingsScreen(
         }
 
         item {
-            SettingsSection("Preferences", surface)
+            SettingsSection("Preferences")
 
-            SettingSwitch(
-                "Auto Track Playtime",
-                settings.autoTrackPlaytime,
-                accent
-            ) {
+            SettingSwitch("Auto Track Playtime", settings.autoTrackPlaytime, accent) {
                 onSettingChange("auto_track_playtime", it)
             }
-
-            SettingSwitch(
-                "Notifications",
-                settings.notificationsEnabled,
-                accent
-            ) {
+            SettingSwitch("Notifications", settings.notificationsEnabled, accent) {
                 onSettingChange("notifications_enabled", it)
             }
-
-            SettingSwitch(
-                "Confirm Before Delete",
-                settings.confirmBeforeDelete,
-                accent
-            ) {
+            SettingSwitch("Confirm Before Delete", settings.confirmBeforeDelete, accent) {
                 onSettingChange("confirm_before_delete", it)
             }
-
-            SettingSwitch(
-                "Show Recently Played",
-                settings.showRecentlyPlayed,
-                accent
-            ) {
+            SettingSwitch("Show Recently Played", settings.showRecentlyPlayed, accent) {
                 onSettingChange("show_recently_played", it)
             }
-
-            SettingSwitch(
-                "Compact Game Cards",
-                settings.compactGameCards,
-                accent
-            ) {
+            SettingSwitch("Compact Game Cards", settings.compactGameCards, accent) {
                 onSettingChange("compact_game_cards", it)
             }
-
-            SettingSwitch(
-                "Show Playtime",
-                settings.showPlaytime,
-                accent
-            ) {
+            SettingSwitch("Show Playtime", settings.showPlaytime, accent) {
                 onSettingChange("show_playtime", it)
             }
         }
 
         item {
-            SettingsSection("Playtime Tracking", surface)
+            SettingsSection("Playtime Tracking")
 
             Text(
-                if (usageEnabled) {
-                    "Usage Access is enabled"
-                } else {
-                    "Usage Access permission is required"
-                },
+                if (usageEnabled) "Usage Access is enabled"
+                else "Usage Access permission is required",
                 color = if (usageEnabled) accent else Color(0xFFFFB45C)
             )
 
             Button(
                 onClick = onUsageAccess,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = surface
-                )
+                colors = ButtonDefaults.buttonColors(containerColor = surface)
             ) {
                 Text("Open Usage Access Settings")
             }
@@ -1061,9 +905,7 @@ fun SettingsScreen(
             Button(
                 onClick = onSyncUsage,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accent
-                )
+                colors = ButtonDefaults.buttonColors(containerColor = accent)
             ) {
                 Icon(Icons.Default.Sync, null)
                 Spacer(Modifier.width(8.dp))
@@ -1072,14 +914,12 @@ fun SettingsScreen(
         }
 
         item {
-            SettingsSection("Backup & Restore", surface)
+            SettingsSection("Backup & Restore")
 
             Button(
                 onClick = onExport,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accent
-                )
+                colors = ButtonDefaults.buttonColors(containerColor = accent)
             ) {
                 Icon(Icons.Default.FileUpload, null)
                 Spacer(Modifier.width(8.dp))
@@ -1089,9 +929,7 @@ fun SettingsScreen(
             Button(
                 onClick = onImport,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = surface
-                )
+                colors = ButtonDefaults.buttonColors(containerColor = surface)
             ) {
                 Icon(Icons.Default.FileDownload, null)
                 Spacer(Modifier.width(8.dp))
@@ -1102,10 +940,7 @@ fun SettingsScreen(
 }
 
 @Composable
-fun SettingsSection(
-    title: String,
-    surface: Color
-) {
+fun SettingsSection(title: String) {
     Text(
         title,
         color = Color.White,
@@ -1147,11 +982,7 @@ fun SettingSwitch(
 }
 
 @Composable
-fun EmptyMessage(
-    title: String,
-    subtitle: String,
-    accent: Color
-) {
+fun EmptyMessage(title: String, subtitle: String, accent: Color) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1164,19 +995,8 @@ fun EmptyMessage(
             tint = accent,
             modifier = Modifier.size(45.dp)
         )
-
         Spacer(Modifier.height(12.dp))
-
-        Text(
-            title,
-            color = Color.White,
-            fontWeight = FontWeight.Bold
-        )
-
-        Text(
-            subtitle,
-            color = Color.Gray,
-            fontSize = 12.sp
-        )
+        Text(title, color = Color.White, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = Color.Gray, fontSize = 12.sp)
     }
 }
