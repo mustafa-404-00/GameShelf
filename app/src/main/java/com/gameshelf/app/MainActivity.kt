@@ -1,4 +1,3 @@
-
 package com.gameshelf.app
 
 import android.net.Uri
@@ -65,6 +64,12 @@ fun GameShelfApp() {
 
     fun refreshSettings() {
         settings = SettingsManager.getSettings(context)
+    }
+
+    // NEW: scan installed games once when the app opens.
+    LaunchedEffect(Unit) {
+        val added = InstalledGamesScanner.scanAndAdd(context, storage)
+        if (added > 0) refreshGames()
     }
 
     // Sync once when the app opens if automatic tracking is enabled.
@@ -908,95 +913,4 @@ fun SettingsScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = accent)
             ) {
                 Icon(Icons.Default.Sync, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Sync Playtime")
-            }
-        }
-
-        item {
-            SettingsSection("Backup & Restore")
-
-            Button(
-                onClick = onExport,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = accent)
-            ) {
-                Icon(Icons.Default.FileUpload, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Export Backup")
-            }
-
-            Button(
-                onClick = onImport,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = surface)
-            ) {
-                Icon(Icons.Default.FileDownload, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Import Backup")
-            }
-        }
-    }
-}
-
-@Composable
-fun SettingsSection(title: String) {
-    Text(
-        title,
-        color = Color.White,
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 10.dp, bottom = 8.dp)
-    )
-}
-
-@Composable
-fun SettingSwitch(
-    title: String,
-    checked: Boolean,
-    accent: Color,
-    onChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            title,
-            color = Color.White,
-            modifier = Modifier.weight(1f),
-            fontSize = 14.sp
-        )
-
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = accent,
-                checkedTrackColor = accent.copy(alpha = 0.35f)
-            )
-        )
-    }
-}
-
-@Composable
-fun EmptyMessage(title: String, subtitle: String, accent: Color) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(25.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(
-            Icons.Default.SportsEsports,
-            contentDescription = null,
-            tint = accent,
-            modifier = Modifier.size(45.dp)
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(title, color = Color.White, fontWeight = FontWeight.Bold)
-        Text(subtitle, color = Color.Gray, fontSize = 12.sp)
-    }
-}
+                Spacer(Modif
