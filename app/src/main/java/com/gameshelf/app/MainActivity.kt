@@ -44,6 +44,9 @@ fun GameShelfApp() {
     var showEditor by remember { mutableStateOf(false) }
     var gameToDelete by remember { mutableStateOf<Game?>(null) }
 
+    // NEW: the game whose details page is open.
+    var selectedGameId by remember { mutableStateOf<String?>(null) }
+
     var selectedThemeId by remember {
         mutableStateOf(ThemeManager.getSavedTheme(context).id)
     }
@@ -57,6 +60,9 @@ fun GameShelfApp() {
     val surface = theme.surface
     val accent = theme.primary
     val textColor = theme.text
+
+    // NEW: always read the latest version of the open game.
+    val selectedGame = games.firstOrNull { it.id == selectedGameId }
 
     fun refreshGames() {
         games = storage.getGames()
@@ -123,196 +129,211 @@ fun GameShelfApp() {
             onSurface = textColor
         )
     ) {
-        Scaffold(
-            containerColor = background,
-            bottomBar = {
-                NavigationBar(
-                    containerColor = surface,
-                    contentColor = accent
-                ) {
-                    val pages = listOf(
-                        Triple("Home", Icons.Default.Home, "Home"),
-                        Triple("Library", Icons.Default.VideogameAsset, "Library"),
-                        Triple("Wishlist", Icons.Default.Favorite, "Wishlist"),
-                        Triple("Stats", Icons.Default.BarChart, "Stats"),
-                        Triple("Settings", Icons.Default.Settings, "Settings")
-                    )
+        Box(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
+                containerColor = background,
+                bottomBar = {
+                    NavigationBar(
+                        containerColor = surface,
+                        contentColor = accent
+                    ) {
+                        val pages = listOf(
+                            Triple("Home", Icons.Default.Home, "Home"),
+                            Triple("Library", Icons.Default.VideogameAsset, "Library"),
+                            Triple("Wishlist", Icons.Default.Favorite, "Wishlist"),
+                            Triple("Stats", Icons.Default.BarChart, "Stats"),
+                            Triple("Settings", Icons.Default.Settings, "Settings")
+                        )
 
-                    pages.forEach { (title, icon, page) ->
-                        NavigationBarItem(
-                            selected = selectedPage == page,
-                            onClick = { selectedPage = page },
-                            icon = {
-                                Icon(icon, contentDescription = title)
-                            },
-                            label = {
-                                Text(title, fontSize = 10.sp)
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = accent,
-                                selectedTextColor = accent,
-                                indicatorColor = accent.copy(alpha = 0.15f),
-                                unselectedIconColor = Color.Gray,
-                                unselectedTextColor = Color.Gray
+                        pages.forEach { (title, icon, page) ->
+                            NavigationBarItem(
+                                selected = selectedPage == page,
+                                onClick = { selectedPage = page },
+                                icon = {
+                                    Icon(icon, contentDescription = title)
+                                },
+                                label = {
+                                    Text(title, fontSize = 10.sp)
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = accent,
+                                    selectedTextColor = accent,
+                                    indicatorColor = accent.copy(alpha = 0.15f),
+                                    unselectedIconColor = Color.Gray,
+                                    unselectedTextColor = Color.Gray
+                                )
                             )
+                        }
+                    }
+                },
+                floatingActionButton = {
+                    if (selectedPage == "Library") {
+                        FloatingActionButton(
+                            onClick = {
+                                editingGame = null
+                                showEditor = true
+                            },
+                            containerColor = accent,
+                            contentColor = Color.White
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "Add Game")
+                        }
+                    }
+                }
+            ) { padding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                ) {
+                    when (selectedPage) {
+                        "Home" -> HomeScreen(
+                            games = games,
+                            accent = accent,
+                            surface = surface,
+                            showRecentlyPlayed = settings.showRecentlyPlayed,
+                            onOpenLibrary = { selectedPage = "Library" }
+                        )
+
+                        // NEW: icon grid instead of the old list.
+                        "Library" -> GameGridScreen(
+                            games = games,
+                            accent = accent,
+                            surface = surface,
+                            onOpen = { game -> selectedGameId = game.id }
+                        )
+
+                        "Wishlist" -> WishlistScreen(
+                            games = games,
+                            accent = accent,
+                            surface = surface,
+                            showPlaytime = settings.showPlaytime,
+                            compactCards = settings.compactGameCards
+                        )
+
+                        "Stats" -> StatsScreen(
+                            games = games,
+                            accent = accent,
+                            surface = surface
+                        )
+
+                        "Settings" -> SettingsScreen(
+                            settings = settings,
+                            themeId = selectedThemeId,
+                            accent = accent,
+                            surface = surface,
+                            usageEnabled = usageTracker.hasUsageAccess(),
+                            onThemeChange = { id ->
+                                ThemeManager.saveTheme(context, id)
+                                selectedThemeId = id
+                                refreshSettings()
+                            },
+                            onLanguageChange = { code ->
+                                LanguageManager.applyLanguage(context, code)
+                                refreshSettings()
+                            },
+                            onSettingChange = { key, value ->
+                                SettingsManager.updateSetting(context, key, value)
+                                refreshSettings()
+                            },
+                            onUsageAccess = {
+                                usageTracker.openUsageAccessSettings()
+                            },
+                            onSyncUsage = {
+                                if (usageTracker.hasUsageAccess()) {
+                                    usageTracker.syncTodayPlaytime(storage)
+                                    refreshGames()
+                                } else {
+                                    usageTracker.openUsageAccessSettings()
+                                }
+                            },
+                            onExport = {
+                                exportLauncher.launch("gameshelf_backup.json")
+                            },
+                            onImport = {
+                                importLauncher.launch(
+                                    arrayOf("application/json", "text/json")
+                                )
+                            }
                         )
                     }
                 }
-            },
-            floatingActionButton = {
-                if (selectedPage == "Library") {
-                    FloatingActionButton(
-                        onClick = {
-                            editingGame = null
-                            showEditor = true
-                        },
-                        containerColor = accent,
-                        contentColor = Color.White
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "Add Game")
-                    }
-                }
             }
-        ) { padding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-            ) {
-                when (selectedPage) {
-                    "Home" -> HomeScreen(
-                        games = games,
-                        accent = accent,
-                        surface = surface,
-                        showRecentlyPlayed = settings.showRecentlyPlayed,
-                        onOpenLibrary = { selectedPage = "Library" }
-                    )
 
-                    "Library" -> LibraryScreen(
-                        games = games,
-                        accent = accent,
-                        surface = surface,
-                        showPlaytime = settings.showPlaytime,
-                        compactCards = settings.compactGameCards,
-                        onEdit = { game ->
-                            editingGame = game
-                            showEditor = true
-                        },
-                        onDelete = { game ->
-                            if (settings.confirmBeforeDelete) {
-                                gameToDelete = game
-                            } else {
-                                storage.deleteGame(game.id)
-                                refreshGames()
-                            }
-                        }
-                    )
-
-                    "Wishlist" -> WishlistScreen(
-                        games = games,
-                        accent = accent,
-                        surface = surface,
-                        showPlaytime = settings.showPlaytime,
-                        compactCards = settings.compactGameCards
-                    )
-
-                    "Stats" -> StatsScreen(
-                        games = games,
-                        accent = accent,
-                        surface = surface
-                    )
-
-                    "Settings" -> SettingsScreen(
-                        settings = settings,
-                        themeId = selectedThemeId,
-                        accent = accent,
-                        surface = surface,
-                        usageEnabled = usageTracker.hasUsageAccess(),
-                        onThemeChange = { id ->
-                            ThemeManager.saveTheme(context, id)
-                            selectedThemeId = id
-                            refreshSettings()
-                        },
-                        onLanguageChange = { code ->
-                            LanguageManager.applyLanguage(context, code)
-                            refreshSettings()
-                        },
-                        onSettingChange = { key, value ->
-                            SettingsManager.updateSetting(context, key, value)
-                            refreshSettings()
-                        },
-                        onUsageAccess = {
-                            usageTracker.openUsageAccessSettings()
-                        },
-                        onSyncUsage = {
-                            if (usageTracker.hasUsageAccess()) {
-                                usageTracker.syncTodayPlaytime(storage)
-                                refreshGames()
-                            } else {
-                                usageTracker.openUsageAccessSettings()
-                            }
-                        },
-                        onExport = {
-                            exportLauncher.launch("gameshelf_backup.json")
-                        },
-                        onImport = {
-                            importLauncher.launch(
-                                arrayOf("application/json", "text/json")
-                            )
-                        }
-                    )
-                }
-            }
-        }
-
-        if (gameToDelete != null) {
-            AlertDialog(
-                onDismissRequest = { gameToDelete = null },
-                title = { Text("Delete Game?") },
-                text = {
-                    Text("Are you sure you want to delete ${gameToDelete?.title}?")
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            gameToDelete?.let { storage.deleteGame(it.id) }
-                            gameToDelete = null
+            // NEW: details page, drawn on top of everything.
+            if (selectedGame != null) {
+                GameDetailsScreen(
+                    game = selectedGame,
+                    accent = accent,
+                    surface = surface,
+                    background = background,
+                    onBack = { selectedGameId = null },
+                    onEdit = {
+                        editingGame = selectedGame
+                        showEditor = true
+                    },
+                    onDelete = {
+                        if (settings.confirmBeforeDelete) {
+                            gameToDelete = selectedGame
+                        } else {
+                            storage.deleteGame(selectedGame.id)
+                            selectedGameId = null
                             refreshGames()
                         }
-                    ) {
-                        Text("Delete", color = Color(0xFFFF647C))
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = { gameToDelete = null }) {
-                        Text("Cancel")
-                    }
-                },
-                containerColor = surface,
-                titleContentColor = Color.White,
-                textContentColor = Color.LightGray
-            )
-        }
+                )
+            }
 
-        if (showEditor) {
-            GameEditor(
-                accent = accent,
-                initialGame = editingGame,
-                onDismiss = {
-                    showEditor = false
-                    editingGame = null
-                },
-                onSave = { game ->
-                    if (editingGame == null) {
-                        storage.addGame(game)
-                    } else {
-                        storage.updateGame(game)
+            if (gameToDelete != null) {
+                AlertDialog(
+                    onDismissRequest = { gameToDelete = null },
+                    title = { Text("Delete Game?") },
+                    text = {
+                        Text("Are you sure you want to delete ${gameToDelete?.title}?")
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                gameToDelete?.let { storage.deleteGame(it.id) }
+                                gameToDelete = null
+                                selectedGameId = null
+                                refreshGames()
+                            }
+                        ) {
+                            Text("Delete", color = Color(0xFFFF647C))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { gameToDelete = null }) {
+                            Text("Cancel")
+                        }
+                    },
+                    containerColor = surface,
+                    titleContentColor = Color.White,
+                    textContentColor = Color.LightGray
+                )
+            }
+
+            if (showEditor) {
+                GameEditor(
+                    accent = accent,
+                    initialGame = editingGame,
+                    onDismiss = {
+                        showEditor = false
+                        editingGame = null
+                    },
+                    onSave = { game ->
+                        if (editingGame == null) {
+                            storage.addGame(game)
+                        } else {
+                            storage.updateGame(game)
+                        }
+                        refreshGames()
+                        showEditor = false
+                        editingGame = null
                     }
-                    refreshGames()
-                    showEditor = false
-                    editingGame = null
-                }
-            )
+                )
+            }
         }
     }
 }
@@ -423,120 +444,6 @@ fun HomeScreen(
 }
 
 @Composable
-fun LibraryScreen(
-    games: List<Game>,
-    accent: Color,
-    surface: Color,
-    showPlaytime: Boolean,
-    compactCards: Boolean,
-    onEdit: (Game) -> Unit,
-    onDelete: (Game) -> Unit
-) {
-    var search by remember { mutableStateOf("") }
-    var selectedPlatform by remember { mutableStateOf("All") }
-
-    val platforms = listOf(
-        "All", "Android", "iOS", "PC", "Steam",
-        "PlayStation", "Xbox", "Nintendo Switch", "Other"
-    )
-
-    val filtered = games.filter { game ->
-        val matchesSearch = game.title.contains(search, ignoreCase = true)
-        val matchesPlatform =
-            selectedPlatform == "All" ||
-            game.platform.equals(selectedPlatform, ignoreCase = true)
-
-        matchesSearch && matchesPlatform
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 18.dp)
-    ) {
-        Spacer(Modifier.height(20.dp))
-        PageTitle("My Library", "${games.size} games collected", accent)
-
-        OutlinedTextField(
-            value = search,
-            onValueChange = { search = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search your games...") },
-            leadingIcon = { Icon(Icons.Default.Search, null) },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = accent,
-                cursorColor = accent,
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White
-            )
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            platforms.forEach { platform ->
-                FilterChip(
-                    selected = selectedPlatform == platform,
-                    onClick = { selectedPlatform = platform },
-                    label = { Text(platform) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = accent.copy(alpha = 0.2f),
-                        selectedLabelColor = accent
-                    )
-                )
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        if (filtered.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                EmptyMessage("No games found", "Try another search or add a game", accent)
-            }
-        } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 20.dp)
-            ) {
-                items(filtered, key = { it.id }) { game ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) {
-                            GameCard(
-                                game = game,
-                                accent = accent,
-                                surface = surface,
-                                showPlaytime = showPlaytime,
-                                compact = compactCards
-                            )
-                        }
-
-                        IconButton(onClick = { onEdit(game) }) {
-                            Icon(Icons.Default.Edit, "Edit", tint = accent)
-                        }
-
-                        IconButton(onClick = { onDelete(game) }) {
-                            Icon(
-                                Icons.Default.Delete,
-                                "Delete",
-                                tint = Color(0xFFFF647C)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun GameCard(
     game: Game,
     accent: Color,
@@ -551,7 +458,6 @@ fun GameCard(
             .padding(if (compact) 10.dp else 15.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // NEW: real app icon for installed games.
         GameIcon(
             packageName = game.packageName,
             accent = accent,
@@ -823,67 +729,4 @@ fun SettingsScreen(
             SettingSwitch("Confirm Before Delete", settings.confirmBeforeDelete, accent) {
                 onSettingChange("confirm_before_delete", it)
             }
-            SettingSwitch("Show Recently Played", settings.showRecentlyPlayed, accent) {
-                onSettingChange("show_recently_played", it)
-            }
-            SettingSwitch("Compact Game Cards", settings.compactGameCards, accent) {
-                onSettingChange("compact_game_cards", it)
-            }
-            SettingSwitch("Show Playtime", settings.showPlaytime, accent) {
-                onSettingChange("show_playtime", it)
-            }
-        }
-
-        item {
-            SettingsSection("Playtime Tracking")
-
-            Text(
-                if (usageEnabled) "Usage Access is enabled"
-                else "Usage Access permission is required",
-                color = if (usageEnabled) accent else Color(0xFFFFB45C)
-            )
-
-            Button(
-                onClick = onUsageAccess,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = surface)
-            ) {
-                Text("Open Usage Access Settings")
-            }
-
-            Button(
-                onClick = onSyncUsage,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = accent)
-            ) {
-                Icon(Icons.Default.Sync, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Sync Playtime")
-            }
-        }
-
-        item {
-            SettingsSection("Backup & Restore")
-
-            Button(
-                onClick = onExport,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = accent)
-            ) {
-                Icon(Icons.Default.FileUpload, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Export Backup")
-            }
-
-            Button(
-                onClick = onImport,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = surface)
-            ) {
-                Icon(Icons.Default.FileDownload, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Import Backup")
-            }
-        }
-    }
-}
+            Setti
