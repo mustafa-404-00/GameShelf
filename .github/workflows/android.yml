@@ -39,6 +39,17 @@ jobs:
           echo "$DEBUG_KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > ~/.android/debug.keystore
           keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey
 
+      - name: Create RAWG key file
+        env:
+          RAWG_API_KEY: ${{ secrets.RAWG_API_KEY }}
+        run: |
+          if [ -z "$RAWG_API_KEY" ]; then
+            echo "ERROR: secret RAWG_API_KEY is missing"
+            exit 1
+          fi
+          KEY=$(echo "$RAWG_API_KEY" | tr -d ' \r\n')
+          printf 'package com.gameshelf.app\n\nobject RawgKey {\n    const val KEY = "%s"\n}\n' "$KEY" > app/src/main/java/com/gameshelf/app/RawgKey.kt
+
       - name: Build APK
         run: gradle assembleDebug
 
