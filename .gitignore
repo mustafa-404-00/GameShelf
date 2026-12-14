@@ -1,0 +1,21 @@
+# Gradle / Android build output
+.gradle/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local configuration
+local.properties
+*.iml
+.idea/
+
+# Generated sources and secrets (never commit keys)
+app/src/main/java/com/gameshelf/app/RawgKey.kt
+*.keystore
+*.jks
+keystore.properties
+
+# OS noise
+.DS_Store
