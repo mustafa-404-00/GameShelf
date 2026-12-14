@@ -3,10 +3,11 @@ name: GameShelf Android Build
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -15,6 +16,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref }}
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -27,31 +30,51 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Restore signing key
+      # The wrapper jar is a binary file; generate and commit it once if it
+      # is missing so local clones can build with ./gradlew directly.
+      - name: Bootstrap Gradle wrapper jar if missing
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            gradle wrapper --gradle-version 8.9 --distribution-type bin
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add gradlew gradlew.bat gradle/wrapper/
+            git commit -m "Add Gradle wrapper jar"
+            git push origin "HEAD:${{ github.head_ref || github.ref_name }}"
+          fi
+
+      # Optional: keep the same debug signing key across builds when the
+      # secret exists, so the APK can update an installed copy. Without it,
+      # AGP generates a fresh debug keystore and the build still succeeds.
+      - name: Restore signing key (optional)
         env:
           DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
         run: |
-          if [ -z "$DEBUG_KEYSTORE_B64" ]; then
-            echo "ERROR: secret DEBUG_KEYSTORE_B64 is missing"
-            exit 1
+          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
+            mkdir -p ~/.android
+            echo "$DEBUG_KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > ~/.android/debug.keystore
+            echo "Restored debug keystore from secret."
+          else
+            echo "No DEBUG_KEYSTORE_B64 secret; AGP will generate a debug keystore."
           fi
-          mkdir -p ~/.android
-          echo "$DEBUG_KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > ~/.android/debug.keystore
-          keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey
 
-      - name: Create RAWG key file
+      # Optional until the RAWG feature lands: generate RawgKey.kt only when
+      # the secret exists, so PRs and forks without secrets still build.
+      - name: Create RAWG key file (optional)
         env:
           RAWG_API_KEY: ${{ secrets.RAWG_API_KEY }}
         run: |
-          if [ -z "$RAWG_API_KEY" ]; then
-            echo "ERROR: secret RAWG_API_KEY is missing"
-            exit 1
+          if [ -n "$RAWG_API_KEY" ]; then
+            KEY=$(echo "$RAWG_API_KEY" | tr -d ' \r\n')
+            printf 'package com.gameshelf.app\n\nobject RawgKey {\n    const val KEY = "%s"\n}\n' "$KEY" > app/src/main/java/com/gameshelf/app/RawgKey.kt
+            echo "Generated RawgKey.kt from secret."
+          else
+            echo "No RAWG_API_KEY secret; skipping RawgKey.kt generation."
           fi
-          KEY=$(echo "$RAWG_API_KEY" | tr -d ' \r\n')
-          printf 'package com.gameshelf.app\n\nobject RawgKey {\n    const val KEY = "%s"\n}\n' "$KEY" > app/src/main/java/com/gameshelf/app/RawgKey.kt
 
       - name: Build APK
-        run: gradle assembleDebug
+        run: ./gradlew :app:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
