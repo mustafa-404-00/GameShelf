@@ -1,312 +1,361 @@
 package com.gameshelf.app.feature.library
 
-import com.gameshelf.app.core.data.StatsManager
-import com.gameshelf.app.core.model.Game
-import com.gameshelf.app.feature.common.EmptyMessage
-import com.gameshelf.app.feature.common.GameIcon
-import com.gameshelf.app.feature.common.PageTitle
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.gameshelf.app.core.model.Game
+import com.gameshelf.app.core.model.GameStatus
+import com.gameshelf.app.core.model.Platform
+import com.gameshelf.app.core.settings.Strings
+import com.gameshelf.app.feature.common.EmptyState
+import com.gameshelf.app.feature.common.GameCover
+import com.gameshelf.app.feature.common.SectionTitle
+import com.gameshelf.app.feature.common.StatusChip
+import com.gameshelf.app.feature.common.rememberContainer
+import kotlinx.coroutines.launch
 
 @Composable
-fun GameGridScreen(
-    games: List<Game>,
-    accent: Color,
-    surface: Color,
-    onOpen: (Game) -> Unit
+fun LibraryScreen(
+    onGameClick: (String) -> Unit,
+    onAddClick: () -> Unit,
+    onSettingsClick: () -> Unit
 ) {
-    var search by remember { mutableStateOf("") }
-    var selectedPlatform by remember { mutableStateOf("All") }
+    val container = rememberContainer()
+    val games by container.repository.games.collectAsState(initial = emptyList())
 
-    val platforms = listOf(
-        "All", "Android", "iOS", "PC", "Steam",
-        "PlayStation", "Xbox", "Nintendo Switch", "Other"
-    )
+    var query by remember { mutableStateOf("") }
+    var statusFilter by remember { mutableStateOf<GameStatus?>(null) }
+    var platformFilter by remember { mutableStateOf<Platform?>(null) }
 
-    val filtered = games
-        .filter { game ->
-            val matchesSearch = game.title.contains(search, ignoreCase = true)
-            val matchesPlatform =
-                selectedPlatform == "All" ||
-                game.platform.equals(selectedPlatform, ignoreCase = true)
-            matchesSearch && matchesPlatform
-        }
-        .sortedBy { it.title.lowercase() }
+    val continuePlaying = remember(games) {
+        games.filter { it.status == GameStatus.PLAYING }
+            .sortedByDescending { it.updatedAt }
+    }
+    val filtered = remember(games, query, statusFilter, platformFilter) {
+        val q = Strings.normalizeTitle(query)
+        games.filter { game ->
+            (statusFilter == null || game.status == statusFilter) &&
+                (platformFilter == null || game.platform == platformFilter) &&
+                (q.isBlank() || game.normalizedTitle.contains(q) ||
+                    game.title.contains(query.trim(), ignoreCase = true))
+        }.sortedByDescending { it.updatedAt }
+    }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 14.dp)
-    ) {
-        Spacer(Modifier.height(20.dp))
-        PageTitle("My Library", "${games.size} games collected", accent)
-
-        OutlinedTextField(
-            value = search,
-            onValueChange = { search = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search your games...") },
-            leadingIcon = { Icon(Icons.Default.Search, null) },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = accent,
-                cursorColor = accent,
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White
-            )
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            platforms.forEach { platform ->
-                FilterChip(
-                    selected = selectedPlatform == platform,
-                    onClick = { selectedPlatform = platform },
-                    label = { Text(platform) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = accent.copy(alpha = 0.2f),
-                        selectedLabelColor = accent
-                    )
-                )
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        if (filtered.isEmpty()) {
-            Box(
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 8.dp, top = 20.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                EmptyMessage(
-                    "No games found",
-                    "Try another search or add a game",
-                    accent
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "مكتبتي",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Black
+                    )
+                    Text(
+                        if (games.isEmpty()) "لسه فاضية… ضيف أول لعبة"
+                        else "${games.size} لعبة في مجموعتك",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onSettingsClick) {
+                    Icon(Icons.Filled.Settings, contentDescription = "الإعدادات")
+                }
+            }
+
+            if (continuePlaying.isNotEmpty()) {
+                SectionTitle("كمّل لعب ▶", Modifier.padding(start = 20.dp, top = 8.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(continuePlaying, key = { it.id }) { game ->
+                        Column(
+                            Modifier
+                                .width(150.dp)
+                                .clickable { onGameClick(game.id) }
+                        ) {
+                            GameCover(
+                                game,
+                                Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(16f / 10f)
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                game.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                Strings.formatPlaytime(game.totalPlaytimeMinutes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("دوّر في ألعابك…") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            )
+
+            Row(
+                Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = statusFilter == null,
+                    onClick = { statusFilter = null },
+                    label = { Text("الكل") }
+                )
+                GameStatus.entries.forEach { status ->
+                    FilterChip(
+                        selected = statusFilter == status,
+                        onClick = { statusFilter = if (statusFilter == status) null else status },
+                        label = { Text(Strings.statusLabel(status)) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = platformFilter == null,
+                    onClick = { platformFilter = null },
+                    label = { Text("كل المنصات") }
+                )
+                Platform.entries.forEach { platform ->
+                    FilterChip(
+                        selected = platformFilter == platform,
+                        onClick = { platformFilter = if (platformFilter == platform) null else platform },
+                        label = { Text(Strings.platformLabel(platform)) }
+                    )
+                }
+            }
+
+            if (filtered.isEmpty()) {
+                EmptyState(
+                    title = if (games.isEmpty()) "مكتبتك فاضية لسه 🎮" else "مفيش ألعاب مطابقة",
+                    subtitle = if (games.isEmpty())
+                        "دوس + وضيف أول لعبة، وهتلاقيها هنا بغلافها وحالتها."
+                    else "جرّب بحث تاني أو غيّر الفلاتر.",
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(112.dp),
+                    contentPadding = PaddingValues(20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    items(filtered, key = { it.id }) { game ->
+                        GameCard(game) { onGameClick(game.id) }
+                    }
+                }
+            }
+        }
+
+        FloatingActionButton(
+            onClick = onAddClick,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(20.dp)
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = "إضافة لعبة")
+        }
+    }
+}
+
+@Composable
+fun WishlistScreen(
+    onGameClick: (String) -> Unit,
+    onAddClick: () -> Unit
+) {
+    val container = rememberContainer()
+    val games by container.repository.games.collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    val wishlist = remember(games) {
+        games.filter { it.status == GameStatus.WISHLIST }
+            .sortedByDescending { it.addedAt }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp)) {
+                Text(
+                    "عايز ألعبها",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Black
+                )
+                Text(
+                    if (wishlist.isEmpty()) "قايمتك فاضية"
+                    else "${wishlist.size} لعبة مستنياك",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(bottom = 90.dp)
-            ) {
-                items(filtered, key = { it.id }) { game ->
-                    GameTile(
-                        game = game,
-                        accent = accent,
-                        onClick = { onOpen(game) }
+
+            if (wishlist.isEmpty()) {
+                EmptyState(
+                    title = "مفيش حاجة هنا لسه ✨",
+                    subtitle = "الألعاب اللي حالتها «عايز ألعبها» هتظهر هنا، ودوس «بدأتها» لما تبدأ أي واحدة.",
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(112.dp),
+                    contentPadding = PaddingValues(20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    items(wishlist, key = { it.id }) { game ->
+                        Column {
+                            GameCard(game) { onGameClick(game.id) }
+                            Spacer(Modifier.height(6.dp))
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        container.repository.setStatus(game.id, GameStatus.PLAYING)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                                Spacer(Modifier.width(4.dp))
+                                Text("بدأتها")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        FloatingActionButton(
+            onClick = onAddClick,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(20.dp)
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = "إضافة لعبة")
+        }
+    }
+}
+
+@Composable
+fun GameCard(game: Game, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)
+        )
+    ) {
+        Column {
+            GameCover(
+                game,
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(4f / 3f),
+                cornerRadius = 0
+            )
+            Column(Modifier.padding(10.dp)) {
+                Text(
+                    game.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusChip(game.status)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        Strings.platformLabel(game),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (game.totalPlaytimeMinutes > 0) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        Strings.formatPlaytime(game.totalPlaytimeMinutes),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun GameTile(
-    game: Game,
-    accent: Color,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            GameIcon(
-                packageName = game.packageName,
-                accent = accent,
-                size = maxWidth,
-                corner = 22.dp
-            )
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        Text(
-            game.title,
-            color = Color.White,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-@Composable
-fun GameDetailsScreen(
-    game: Game,
-    accent: Color,
-    surface: Color,
-    background: Color,
-    onBack: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    BackHandler(onBack = onBack)
-
-    val dateFormat = remember {
-        SimpleDateFormat("d MMM yyyy", Locale.getDefault())
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(background)
-            .verticalScroll(rememberScrollState())
-            .padding(18.dp)
-    ) {
-        Spacer(Modifier.height(12.dp))
-
-        IconButton(onClick = onBack) {
-            Icon(Icons.Default.ArrowBack, "Back", tint = Color.White)
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.Center
-        ) {
-            GameIcon(
-                packageName = game.packageName,
-                accent = accent,
-                size = 130.dp,
-                corner = 28.dp
-            )
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        Text(
-            game.title,
-            color = Color.White,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Text(
-            "${game.platform} • ${game.status}",
-            color = accent,
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(22.dp))
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(surface, RoundedCornerShape(18.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            DetailRow(
-                "Playtime",
-                StatsManager.formatPlaytime(game.playtimeMinutes),
-                accent
-            )
-            DetailRow(
-                "Last played",
-                if (game.lastPlayedAt > 0L) {
-                    dateFormat.format(Date(game.lastPlayedAt))
-                } else {
-                    "Never"
-                },
-                accent
-            )
-            DetailRow(
-                "Added",
-                dateFormat.format(Date(game.addedAt)),
-                accent
-            )
-        }
-
-        Spacer(Modifier.height(22.dp))
-
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                onClick = onEdit,
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = accent)
-            ) {
-                Icon(Icons.Default.Edit, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Edit")
-            }
-
-            Button(
-                onClick = onDelete,
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFFFF647C)
-                )
-            ) {
-                Icon(Icons.Default.Delete, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Delete")
-            }
-        }
-
-        Spacer(Modifier.height(30.dp))
-    }
-}
-
-@Composable
-private fun DetailRow(label: String, value: String, accent: Color) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(label, color = Color.LightGray, fontSize = 14.sp)
-        Text(
-            value,
-            color = accent,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold
-        )
     }
 }

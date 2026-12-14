@@ -1,102 +1,66 @@
 package com.gameshelf.app.core.settings
 
 import com.gameshelf.app.core.model.Game
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
+import com.gameshelf.app.core.model.GameStatus
+import com.gameshelf.app.core.model.Platform
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-val LocalLang = compositionLocalOf { "en" }
+/** Arabic UI labels and small formatters shared across screens. */
+object Strings {
 
-@Composable
-fun isArabic(): Boolean = LocalLang.current == "ar"
-
-@Composable
-fun tr(text: String): String {
-    return if (LocalLang.current == "ar") {
-        ArabicStrings.map[text] ?: text
-    } else {
-        text
+    fun statusLabel(status: GameStatus): String = when (status) {
+        GameStatus.PLAYING -> "بلعبها"
+        GameStatus.COMPLETED -> "خلّصتها"
+        GameStatus.WISHLIST -> "عايز ألعبها"
+        GameStatus.PAUSED -> "وقّفتها"
     }
-}
 
-object ArabicStrings {
-    val map: Map<String, String> = mapOf(
-        "Home" to "الرئيسية",
-        "Library" to "المكتبة",
-        "Wishlist" to "قائمة الأمنيات",
-        "Stats" to "الإحصائيات",
-        "Settings" to "الإعدادات",
-        "Delete Game?" to "حذف اللعبة؟",
-        "Delete" to "حذف",
-        "Cancel" to "إلغاء",
-        "Edit" to "تعديل",
-        "Back" to "رجوع",
-        "Your personal gaming universe" to "عالم ألعابك الخاص",
-        "YOUR COLLECTION" to "مجموعتك",
-        "Games in your library" to "لعبة في مكتبتك",
-        "Open Library" to "افتح المكتبة",
-        "Playing" to "ألعبها حالياً",
-        "Completed" to "مكتملة",
-        "Recently Added" to "أُضيفت مؤخراً",
-        "Your library is empty" to "مكتبتك فارغة",
-        "Add your first game to get started" to "أضف أول لعبة لتبدأ",
-        "My Library" to "مكتبتي",
-        "games collected" to "لعبة في مجموعتك",
-        "Search your games..." to "ابحث في ألعابك...",
-        "All" to "الكل",
-        "Other" to "أخرى",
-        "No games found" to "لا توجد ألعاب",
-        "Try another search or add a game" to "جرّب بحثاً آخر أو أضف لعبة",
-        "Playtime" to "وقت اللعب",
-        "Last played" to "آخر لعب",
-        "Never" to "أبداً",
-        "Added" to "تاريخ الإضافة",
-        "Games you want to play" to "ألعاب تتمنى لعبها",
-        "Nothing here yet" to "لا شيء هنا بعد",
-        "Games marked as Wishlist will appear here" to "الألعاب المضافة لقائمة الأمنيات ستظهر هنا",
-        "Gaming Stats" to "إحصائيات اللعب",
-        "Your gaming activity" to "نشاطك في الألعاب",
-        "Total Games" to "إجمالي الألعاب",
-        "Total Playtime" to "إجمالي وقت اللعب",
-        "Completion" to "نسبة الإنجاز",
-        "Game Status" to "حالة الألعاب",
-        "Backlog" to "قائمة الانتظار",
-        "On Hold" to "متوقفة مؤقتاً",
-        "Gaming Wrapped" to "ملخص اللعب",
-        "Most Played Game" to "أكثر لعبة لعباً",
-        "Favorite Platform" to "المنصة المفضلة",
-        "Customize your GameShelf" to "خصّص تطبيقك",
-        "Appearance" to "المظهر",
-        "Theme" to "الثيم",
-        "Language" to "اللغة",
-        "Preferences" to "التفضيلات",
-        "Auto Track Playtime" to "تتبع وقت اللعب تلقائياً",
-        "Notifications" to "الإشعارات",
-        "Confirm Before Delete" to "تأكيد قبل الحذف",
-        "Show Recently Played" to "عرض المضافة مؤخراً",
-        "Compact Game Cards" to "كروت مصغّرة",
-        "Show Playtime" to "عرض وقت اللعب",
-        "Playtime Tracking" to "تتبع وقت اللعب",
-        "Usage Access is enabled" to "صلاحية الاستخدام مفعّلة",
-        "Usage Access permission is required" to "صلاحية الوصول للاستخدام مطلوبة",
-        "Open Usage Access Settings" to "افتح إعدادات صلاحية الاستخدام",
-        "Sync Playtime" to "مزامنة وقت اللعب",
-        "Backup & Restore" to "النسخ الاحتياطي والاستعادة",
-        "Export Backup" to "تصدير نسخة احتياطية",
-        "Import Backup" to "استيراد نسخة احتياطية",
-        "Add New Game" to "إضافة لعبة جديدة",
-        "Edit Game" to "تعديل اللعبة",
-        "Game Title" to "اسم اللعبة",
-        "Please enter a game title" to "من فضلك اكتب اسم اللعبة",
-        "Platform" to "المنصة",
-        "Android Package Name (Optional)" to "اسم حزمة أندرويد (اختياري)",
-        "Total Playtime (Minutes)" to "إجمالي وقت اللعب (بالدقائق)",
-        "Add Game" to "إضافة اللعبة",
-        "Save Changes" to "حفظ التعديلات",
-        "Neon Nights" to "ليالي النيون",
-        "Cyber Grid" to "شبكة سايبر",
-        "Crimson Arena" to "ساحة القرمزي",
-        "Matrix" to "ماتريكس",
-        "Retro Arcade" to "أركيد كلاسيك",
-        "Synthwave" to "سينث ويف"
-    )
+    fun platformLabel(platform: Platform): String = when (platform) {
+        Platform.ANDROID -> "أندرويد"
+        Platform.PC -> "PC"
+        Platform.PS5 -> "PS5"
+        Platform.PS4 -> "PS4"
+        Platform.XBOX -> "Xbox"
+        Platform.SWITCH -> "Switch"
+        Platform.OTHER -> "أخرى"
+    }
+
+    /** Display label for a game's platform, honoring a custom label for OTHER/retro. */
+    fun platformLabel(game: Game): String =
+        game.platformLabel?.takeIf { it.isNotBlank() } ?: platformLabel(game.platform)
+
+    fun themeArabicName(themeId: String): String = when (themeId) {
+        "purple" -> "ليالي النيون"
+        "blue" -> "شبكة سايبر"
+        "red" -> "ساحة قرمزية"
+        "green" -> "ماتريكس"
+        "orange" -> "أركيد كلاسيك"
+        "cyan" -> "سينثويف"
+        else -> themeId
+    }
+
+    fun formatPlaytime(totalMinutes: Long): String {
+        if (totalMinutes <= 0L) return "لسه ما لعبتش"
+        val hours = totalMinutes / 60
+        val minutes = totalMinutes % 60
+        return when {
+            hours == 0L -> "$minutes دقيقة"
+            minutes == 0L -> "$hours ساعة"
+            else -> "$hours ساعة و$minutes دقيقة"
+        }
+    }
+
+    fun formatDate(epochMillis: Long?): String {
+        if (epochMillis == null || epochMillis <= 0L) return "—"
+        return SimpleDateFormat("d MMMM yyyy", Locale("ar")).format(Date(epochMillis))
+    }
+
+    /** Lowercase, punctuation-free form used for local search and de-duplication. */
+    fun normalizeTitle(title: String): String =
+        title.lowercase(Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
 }

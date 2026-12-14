@@ -1,126 +1,198 @@
 package com.gameshelf.app.feature.common
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.gameshelf.app.GameShelfApplication
+import com.gameshelf.app.core.model.GameStatus
+import com.gameshelf.app.core.settings.Strings
+import com.gameshelf.app.di.AppContainer
 
+/** The app-wide manual DI container, obtained from the Application. */
 @Composable
-fun PageTitle(title: String, subtitle: String, accent: Color) {
-    Column(modifier = Modifier.padding(bottom = 18.dp)) {
-        Text(
-            title,
-            color = Color.White,
-            fontSize = 27.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(subtitle, color = accent, fontSize = 13.sp)
+fun rememberContainer(): AppContainer {
+    val context = LocalContext.current
+    return remember(context) {
+        (context.applicationContext as GameShelfApplication).container
     }
 }
 
 @Composable
-fun SummaryCard(
-    title: String,
-    value: String,
-    accent: Color,
-    surface: Color,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .background(surface, RoundedCornerShape(16.dp))
-            .padding(13.dp)
-    ) {
-        Text(
-            value,
-            color = accent,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(title, color = Color.LightGray, fontSize = 11.sp)
-    }
-}
-
-@Composable
-fun StatsLine(title: String, count: Int, accent: Color) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(title, color = Color.LightGray)
-        Text(count.toString(), color = accent, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-fun SettingsSection(title: String) {
+fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
-        title,
-        color = Color.White,
-        fontSize = 18.sp,
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 10.dp, bottom = 8.dp)
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(vertical = 8.dp)
     )
 }
 
 @Composable
-fun SettingSwitch(
-    title: String,
-    checked: Boolean,
-    accent: Color,
-    onChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier
+fun EmptyState(title: String, subtitle: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         Text(
-            title,
-            color = Color.White,
-            modifier = Modifier.weight(1f),
-            fontSize = 14.sp
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
         )
-
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = accent,
-                checkedTrackColor = accent.copy(alpha = 0.35f)
-            )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
         )
     }
 }
 
 @Composable
-fun EmptyMessage(title: String, subtitle: String, accent: Color) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(25.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(
-            Icons.Default.SportsEsports,
-            contentDescription = null,
-            tint = accent,
-            modifier = Modifier.size(45.dp)
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(title, color = Color.White, fontWeight = FontWeight.Bold)
-        Text(subtitle, color = Color.Gray, fontSize = 12.sp)
+fun StatusChip(status: GameStatus, modifier: Modifier = Modifier) {
+    val color = when (status) {
+        GameStatus.PLAYING -> Color(0xFF35D07F)
+        GameStatus.COMPLETED -> Color(0xFFFFC400)
+        GameStatus.WISHLIST -> Color(0xFF4FC3F7)
+        GameStatus.PAUSED -> Color(0xFFB0A8C0)
     }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(50),
+        color = color.copy(alpha = 0.18f),
+        contentColor = color
+    ) {
+        Text(
+            text = Strings.statusLabel(status),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+fun InfoChip(text: String, modifier: Modifier = Modifier, accent: Color? = null) {
+    val color = accent ?: MaterialTheme.colorScheme.primary
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(50),
+        color = color.copy(alpha = 0.16f),
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+        )
+    }
+}
+
+/** Five-star rating. Pass [onRate] = null for a read-only display. */
+@Composable
+fun StarRating(
+    rating: Float?,
+    modifier: Modifier = Modifier,
+    starSize: Int = 28,
+    onRate: ((Float?) -> Unit)? = null
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        for (star in 1..5) {
+            val filled = (rating ?: 0f) >= star - 0.25f
+            val icon = if (filled) Icons.Filled.Star else Icons.Filled.StarBorder
+            val tint = if (filled) Color(0xFFFFC400)
+            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+            if (onRate != null) {
+                IconButton(
+                    onClick = {
+                        // Tapping the current rating again clears it.
+                        onRate(if (rating == star.toFloat()) null else star.toFloat())
+                    },
+                    modifier = Modifier.size((starSize + 12).dp)
+                ) {
+                    Icon(icon, contentDescription = "$star نجوم", tint = tint, modifier = Modifier.size(starSize.dp))
+                }
+            } else {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(starSize.dp))
+            }
+        }
+        if (rating != null) {
+            Text(
+                text = " $rating",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+fun GlassCard(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)
+        )
+    ) {
+        Column(Modifier.padding(16.dp)) { content() }
+    }
+}
+
+@Composable
+fun ConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.Bold) },
+        text = { Text(message) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(confirmLabel, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("إلغاء") }
+        }
+    )
 }
