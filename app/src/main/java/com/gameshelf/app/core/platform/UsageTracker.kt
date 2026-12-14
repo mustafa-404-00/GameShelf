@@ -1,6 +1,7 @@
+package com.gameshelf.app.core.platform
 
-package com.gameshelf.app
-
+import com.gameshelf.app.core.data.GameStorage
+import com.gameshelf.app.core.model.Game
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager

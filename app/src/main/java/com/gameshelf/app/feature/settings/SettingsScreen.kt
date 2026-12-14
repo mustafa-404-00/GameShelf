@@ -1,5 +1,11 @@
-package com.gameshelf.app
+package com.gameshelf.app.feature.settings
 
+import com.gameshelf.app.core.model.Game
+import com.gameshelf.app.core.settings.AppSettings
+import com.gameshelf.app.core.settings.ThemeManager
+import com.gameshelf.app.feature.common.PageTitle
+import com.gameshelf.app.feature.common.SettingSwitch
+import com.gameshelf.app.feature.common.SettingsSection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*

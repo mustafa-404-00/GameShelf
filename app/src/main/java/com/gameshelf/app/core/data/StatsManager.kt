@@ -1,5 +1,6 @@
-package com.gameshelf.app
+package com.gameshelf.app.core.data
 
+import com.gameshelf.app.core.model.Game
 data class GamingStats(
     val totalGames: Int = 0,
     val playingGames: Int = 0,

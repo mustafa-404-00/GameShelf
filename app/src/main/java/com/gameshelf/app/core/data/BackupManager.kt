@@ -1,5 +1,4 @@
-
-package com.gameshelf.app
+package com.gameshelf.app.core.data
 
 import android.content.Context
 import org.json.JSONObject

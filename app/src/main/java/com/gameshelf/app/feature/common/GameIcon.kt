@@ -1,4 +1,4 @@
-package com.gameshelf.app
+package com.gameshelf.app.feature.common
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background

@@ -1,5 +1,6 @@
-package com.gameshelf.app
+package com.gameshelf.app.core.settings
 
+import com.gameshelf.app.core.model.Game
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 

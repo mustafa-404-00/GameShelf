@@ -1,21 +1,10 @@
+package com.gameshelf.app.core.data
 
-package com.gameshelf.app
-
+import com.gameshelf.app.core.model.Game
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
-
-data class Game(
-    val id: String = UUID.randomUUID().toString(),
-    val title: String,
-    val platform: String = "Android",
-    val status: String = "Playing",
-    val playtimeMinutes: Int = 0,
-    val packageName: String = "",
-    val addedAt: Long = System.currentTimeMillis(),
-    val lastPlayedAt: Long = 0L
-)
 
 class GameStorage(context: Context) {
 

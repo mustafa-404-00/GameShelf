@@ -1,6 +1,6 @@
+package com.gameshelf.app.feature.library
 
-package com.gameshelf.app
-
+import com.gameshelf.app.core.model.Game
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll

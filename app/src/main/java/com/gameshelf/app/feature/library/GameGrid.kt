@@ -1,5 +1,10 @@
-package com.gameshelf.app
+package com.gameshelf.app.feature.library
 
+import com.gameshelf.app.core.data.StatsManager
+import com.gameshelf.app.core.model.Game
+import com.gameshelf.app.feature.common.EmptyMessage
+import com.gameshelf.app.feature.common.GameIcon
+import com.gameshelf.app.feature.common.PageTitle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

@@ -1,4 +1,4 @@
-package com.gameshelf.app
+package com.gameshelf.app.core.settings
 
 import android.content.Context
 import androidx.compose.ui.graphics.Color

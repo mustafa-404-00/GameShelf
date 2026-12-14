@@ -1,5 +1,6 @@
+package com.gameshelf.app.core.data
 
-package com.gameshelf.app
+import com.gameshelf.app.core.model.Game
 
 data class GamingWrappedReport(
     val title: String,

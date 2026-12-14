@@ -1,5 +1,20 @@
 package com.gameshelf.app
 
+import com.gameshelf.app.core.data.BackupManager
+import com.gameshelf.app.core.data.GameStorage
+import com.gameshelf.app.core.model.Game
+import com.gameshelf.app.core.platform.InstalledGamesScanner
+import com.gameshelf.app.core.platform.UsageTracker
+import com.gameshelf.app.core.settings.LanguageManager
+import com.gameshelf.app.core.settings.SettingsManager
+import com.gameshelf.app.core.settings.ThemeManager
+import com.gameshelf.app.feature.library.GameDetailsScreen
+import com.gameshelf.app.feature.library.GameEditor
+import com.gameshelf.app.feature.library.GameGridScreen
+import com.gameshelf.app.feature.screens.HomeScreen
+import com.gameshelf.app.feature.screens.StatsScreen
+import com.gameshelf.app.feature.screens.WishlistScreen
+import com.gameshelf.app.feature.settings.SettingsScreen
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity

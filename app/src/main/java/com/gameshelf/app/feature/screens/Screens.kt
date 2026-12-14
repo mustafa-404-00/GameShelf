@@ -1,5 +1,13 @@
-package com.gameshelf.app
+package com.gameshelf.app.feature.screens
 
+import com.gameshelf.app.core.data.GamingWrapped
+import com.gameshelf.app.core.data.StatsManager
+import com.gameshelf.app.core.model.Game
+import com.gameshelf.app.feature.common.EmptyMessage
+import com.gameshelf.app.feature.common.GameIcon
+import com.gameshelf.app.feature.common.PageTitle
+import com.gameshelf.app.feature.common.StatsLine
+import com.gameshelf.app.feature.common.SummaryCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn

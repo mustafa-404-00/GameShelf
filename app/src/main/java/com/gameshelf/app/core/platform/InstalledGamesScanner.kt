@@ -1,5 +1,7 @@
-package com.gameshelf.app
+package com.gameshelf.app.core.platform
 
+import com.gameshelf.app.core.data.GameStorage
+import com.gameshelf.app.core.model.Game
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
